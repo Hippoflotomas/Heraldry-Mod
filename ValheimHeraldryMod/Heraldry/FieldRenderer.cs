@@ -18,6 +18,15 @@ namespace ValheimHeraldryMod.Heraldry
         public const float ChiefDepth = 0.25f;      // fraction of the HEIGHT
         public const float BordureWidth = 0.10f;
         public const float ChevronApex = 0.35f;     // fraction of the height
+        // Sub-ordinaries (2026-12-14), fractions of the narrow side
+        public const float CantonSize = 1f / 3f;    // a square in dexter chief
+        public const float QuarterSize = 0.5f;
+        public const float InescutcheonWidth = 0.36f; // a heater shield 1.2 times as tall as wide, at the fess point
+        public const float HeaterRatio = 1.2f;
+        public const float LabelSpan = 0.64f;       // a couped label: its bar, centred
+        public const float LabelBar = 0.05f, LabelPoint = 0.11f, LabelTop = 0.07f;
+        /// <summary>A mark of cadency ("a crescent for difference"): half its size, fraction of the narrow side.</summary>
+        public const float CadencySize = 0.055f;
         /// <summary>
         ///     Tartan threads across the narrow side. Like the furs, a tartan is sized to the object it's on, so a
         ///     typical sett (about 300 threads) shows about one and a half repeats across a banner's width.
@@ -126,7 +135,14 @@ namespace ValheimHeraldryMod.Heraldry
             }
 
             foreach (var o in blazon.Ordinaries)
-                if (o.Kind == OrdinaryKind.Bordure) { edgeDistance = DistanceToEdge(); break; }
+                if (o.Kind == OrdinaryKind.Bordure)
+                {
+                    edgeDistance = DistanceToEdge();
+                    LayOutBordureLine(o); // a lined bordure's pattern runs along the edge (2026-12-14)
+                    break;
+                }
+            foreach (var o in blazon.Ordinaries)
+                if (o.Arms != null && o.SitsOnTop) DrawInnerArms(o);
             LayoutCharges();
 
             // Pass 1: one sample per pixel centre
@@ -204,12 +220,16 @@ namespace ValheimHeraldryMod.Heraldry
             int region = FieldRegion(field, x, y);
             Rgba c = Colour(field.Tinctures[Math.Min(region, field.Tinctures.Count - 1)], x, y);
 
-            // Ordinaries, then the charges on the field, then anything laid "over all" on top of them
+            // Ordinaries, then a canton or inescutcheon on top of them, then the charges on the field, then anything
+            // laid "over all" (a label is always), then marks of cadency over everything
             foreach (var o in blazon.Ordinaries)
-                if (!o.OverAll) c = Ordinary(o, c, region, x, y);
+                if (!o.OverAll && !o.SitsOnTop) c = Ordinary(o, c, region, x, y);
+            foreach (var o in blazon.Ordinaries)
+                if (!o.OverAll && o.SitsOnTop) c = Ordinary(o, c, region, x, y);
             if (fieldCharges.Count > 0) c = DrawCharges(fieldCharges, c, region, x, y);
             foreach (var o in blazon.Ordinaries)
                 if (o.OverAll) c = Ordinary(o, c, region, x, y);
+            if (cadency.Count > 0) c = DrawCharges(cadency, c, region, x, y);
             return c;
         }
 
@@ -217,6 +237,13 @@ namespace ValheimHeraldryMod.Heraldry
         private Rgba Ordinary(Ordinary o, Rgba c, int region, float x, float y)
         {
             if (o.Tincture == null) return c;
+            if (o.Arms != null && inescutcheons.TryGetValue(o, out var arms))
+            {
+                // An inescutcheon with arms of its own: those arms, drawn into its heater shape
+                if (InsideOrdinary(o, x, y, 0)) c = arms.At(x, y);
+                if (onCharges.TryGetValue(o, out var onArms)) c = DrawCharges(onArms, c, region, x, y);
+                return c;
+            }
             c = o.Style.IsPlain
                 ? (InsideOrdinary(o, x, y, 0) ? Tinct(o.Tincture, region, x, y) : c)
                 : DrawOrdinary(o, c, region, x, y);
@@ -324,6 +351,29 @@ namespace ValheimHeraldryMod.Heraldry
             float hw = hw0 + grow;
             int n = Math.Max(1, o.Count);
             var line = o.Line;
+            // Sub-ordinaries have their own boxes, not stretched by the centre point
+            switch (o.Kind)
+            {
+                case OrdinaryKind.Canton:
+                case OrdinaryKind.Quarter:
+                {
+                    CantonBox(o, out float x0, out float y0, out float side);
+                    float lx = o.Sinister ? w - x : x;
+                    if (lx > x0 + side + grow + Disp(line, y) || y > y0 + side + grow + Disp(line, lx)) return false;
+                    // Out to the rim of the cloth, except where a bordure or chief bounds it (a voided one keeps a rim)
+                    bool bordure = Has(OrdinaryKind.Bordure), chief = Has(OrdinaryKind.Chief);
+                    if ((bordure || grow < 0) && lx <= x0 - grow) return false;
+                    if ((bordure || chief || grow < 0) && y <= y0 - grow) return false;
+                    return true;
+                }
+                case OrdinaryKind.Inescutcheon:
+                {
+                    InescutcheonBox(out float x0, out float y0, out float iw, out float ih);
+                    return InHeater(x, y, x0 - grow, y0 - grow, iw + 2 * grow, ih + 2 * grow);
+                }
+                case OrdinaryKind.Label:
+                    return InLabel(o, x, y, grow);
+            }
             // Ordinaries through the middle go through the centre point; a chief and a bordure follow the edges
             if (o.Kind != OrdinaryKind.Chief && o.Kind != OrdinaryKind.Bordure) { x = WX(x); y = WY(y); }
 
@@ -392,9 +442,10 @@ namespace ValheimHeraldryMod.Heraldry
                     float bw = BordureWidth * unit;
                     int ix = Math.Min(w - 1, Math.Max(0, (int)x)), iy = Math.Min(h - 1, Math.Max(0, (int)y));
                     float m = edgeDistance[iy * w + ix];
-                    // position along the edge, approximated by the angle around the centre
-                    float s = (float)Math.Atan2(y - h * 0.5f, x - w * 0.5f) * (w + h) * 0.32f;
-                    return m < bw + grow - Disp(line, s) && (grow >= 0 || m > -grow);
+                    // Position along the edge (FieldRenderer.Bordure); NaN on a side too short for a repeat: plain
+                    float s = line == LineKind.Straight ? 0f : BordureS(x, y);
+                    float disp = float.IsNaN(s) ? 0f : Disp(line, s);
+                    return m < bw + grow - disp && (grow >= 0 || m > -grow);
                 }
                 case OrdinaryKind.Pall:
                 {
@@ -404,6 +455,165 @@ namespace ValheimHeraldryMod.Heraldry
                 }
             }
             return false;
+        }
+
+        // ================================================================== sub-ordinaries (2026-12-14)
+
+        /// <summary>A chief or bordure the canton sits below or inside (not one laid over all).</summary>
+        private bool Has(OrdinaryKind kind)
+        {
+            foreach (var o in blazon.Ordinaries)
+                if (o.Kind == kind && !o.OverAll && o.Tincture != null) return true;
+            return false;
+        }
+
+        /// <summary>
+        ///     A canton's (or quarter's) square, measured from the dexter side (mirrored for sinister): it starts below a
+        ///     chief and inside a bordure, which both stay on top of it. Sized from the narrow side, so it stays square
+        ///     on a tall banner.
+        /// </summary>
+        private void CantonBox(Ordinary o, out float x0, out float y0, out float side)
+        {
+            float inset = Has(OrdinaryKind.Bordure) ? BordureWidth * unit : 0f;
+            float corner = Corner(o.Sinister) + inset;
+            x0 = corner;
+            y0 = Has(OrdinaryKind.Chief) ? Math.Max(corner, ChiefDepth * fh) : corner;
+            side = (o.Kind == OrdinaryKind.Quarter ? QuarterSize : CantonSize) * unit;
+        }
+
+        private float cornerDexter = -1f, cornerSinister = -1f;
+
+        /// <summary>
+        ///     How far in along the diagonal the cloth starts at a top corner: 0 on a rectangle, more on a round or
+        ///     rounded shield, so a canton sits on the shield instead of mostly off it.
+        /// </summary>
+        private float Corner(bool sinister)
+        {
+            float cached = sinister ? cornerSinister : cornerDexter;
+            if (cached >= 0) return cached;
+            float t = 0f, limit = Math.Min(w, fh) * 0.45f;
+            while (t < limit && !Cloth(sinister ? w - 1 - t : t, t)) t += 1f;
+            if (t >= limit) t = 0f;
+            if (sinister) cornerSinister = t; else cornerDexter = t;
+            return t;
+        }
+
+        /// <summary>The inescutcheon's box: a heater shield on the fess point.</summary>
+        private void InescutcheonBox(out float x0, out float y0, out float iw, out float ih)
+        {
+            iw = InescutcheonWidth * unit;
+            ih = Math.Min(iw * HeaterRatio, fh * 0.6f);
+            x0 = cxp - iw * 0.5f;
+            y0 = cyp - ih * 0.5f;
+        }
+
+        /// <summary>Straight sides to this fraction of the height, then arcs meeting in a point.</summary>
+        private const float HeaterStraight = 0.4f;
+
+        /// <summary>
+        ///     Inside a heater shield in the box (x0, y0, w, h): a flat top, straight sides, then two arcs that leave the
+        ///     sides tangentially and meet in the point at the bottom.
+        /// </summary>
+        internal static bool InHeater(float x, float y, float x0, float y0, float bw, float bh)
+        {
+            if (bw <= 0 || bh <= 0) return false;
+            float u = x - x0, v = y - y0;
+            if (u < 0 || u > bw || v < 0 || v > bh) return false;
+            float k = HeaterStraight * bh;
+            if (v <= k) return true;
+            float l = bh - k;
+            float r = (bw * bw * 0.25f + l * l) / bw; // the arc through the side's foot and the point
+            float cx = u < bw * 0.5f ? r : bw - r;
+            float dx = u - cx, dy = v - k;
+            return dx * dx + dy * dy <= r * r;
+        }
+
+        /// <summary>An outline mask of a heater shield filling a w x h image (rows top to bottom).</summary>
+        public static bool[] HeaterMask(int width, int height)
+        {
+            var mask = new bool[width * height];
+            for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+                mask[y * width + x] = InHeater(x + 0.5f, y + 0.5f, 0, 0, width, height);
+            return mask;
+        }
+
+        /// <summary>An inescutcheon's own arms, drawn once at its size and looked up per sample.</summary>
+        private sealed class InnerArms
+        {
+            public Rgba[] Px;
+            public int W, H;
+            public float X0, Y0, Scale; // pixels of the inner image per pixel of the field
+
+            public Rgba At(float x, float y)
+            {
+                int ix = (int)((x - X0) * Scale), iy = (int)((y - Y0) * Scale);
+                ix = Math.Max(0, Math.Min(W - 1, ix));
+                iy = Math.Max(0, Math.Min(H - 1, iy));
+                return Px[iy * W + ix];
+            }
+        }
+
+        private readonly Dictionary<Ordinary, InnerArms> inescutcheons = new Dictionary<Ordinary, InnerArms>();
+
+        /// <summary>
+        ///     Arms of their own on a small field: an inescutcheon's (heater-shaped, charges laid out as on a shield), or
+        ///     whatever ordinary sits on a canton or quarter ("a canton argent charged with a cross gules").
+        /// </summary>
+        private void DrawInnerArms(Ordinary o)
+        {
+            float x0, y0, iw, ih;
+            bool heater = o.Kind == OrdinaryKind.Inescutcheon;
+            if (heater) InescutcheonBox(out x0, out y0, out iw, out ih);
+            else
+            {
+                CantonBox(o, out x0, out y0, out iw);
+                ih = iw;
+                if (o.Sinister) x0 = w - x0 - iw;
+            }
+            // Drawn at least at the size it shows, and never tiny, so its details hold up when the field is small
+            float scale = Math.Max(1f, 96f / Math.Max(1f, iw));
+            int pw = Math.Max(8, (int)Math.Ceiling(iw * scale)), ph = Math.Max(8, (int)Math.Ceiling(ih * scale));
+            var px = Render(o.Arms, pw, ph, heater ? HeaterMask(pw, ph) : null, Arrangement.Compact);
+            inescutcheons[o] = new InnerArms { Px = px, W = pw, H = ph, X0 = x0, Y0 = y0, Scale = pw / Math.Max(1f, iw) };
+        }
+
+        /// <summary>
+        ///     A label: a couped bar across the chief with its points hanging from it, each widening a little towards
+        ///     its foot. Laid over everything (it is a mark of difference).
+        /// </summary>
+        private bool InLabel(Ordinary o, float x, float y, float grow)
+        {
+            float top = LabelTopY();
+            float span = LabelSpan * unit, x0 = cxp - span * 0.5f, x1 = cxp + span * 0.5f;
+            float bar = LabelBar * unit, point = LabelPoint * unit;
+            if (y < top - grow || y > top + bar + point + grow || x < x0 - grow || x > x1 + grow) return false;
+            if (y <= top + bar + grow) return true; // the bar
+            int n = Math.Max(3, Math.Min(5, o.Points));
+            float seg = span / n;
+            float t = Math.Max(0f, Math.Min(1f, (y - top - bar) / point));
+            float half = seg * (0.22f + 0.1f * t) + grow; // a little wider at the foot
+            int i = Math.Max(0, Math.Min(n - 1, (int)((x - x0) / seg)));
+            float centre = x0 + (i + 0.5f) * seg;
+            return Math.Abs(x - centre) < half;
+        }
+
+        private float labelTop = -1f;
+
+        /// <summary>
+        ///     Where a label's bar starts: a little below the top, inside a bordure, and low enough that the cloth is
+        ///     as wide as the label there (a round shield's rim would otherwise cut its ends off).
+        /// </summary>
+        private float LabelTopY()
+        {
+            if (labelTop >= 0) return labelTop;
+            float inset = Has(OrdinaryKind.Bordure) ? BordureWidth * unit : 0f;
+            float half = LabelSpan * unit * 0.5f + inset + 0.02f * unit;
+            float y = 0f;
+            while (y < fh * 0.4f && !(Cloth(cxp - half, y) && Cloth(cxp + half, y))) y += 1f;
+            if (y >= fh * 0.4f) y = 0f;
+            labelTop = Math.Max(y + 0.02f * unit, inset + LabelTop * unit);
+            return labelTop;
         }
 
         /// <summary>A straight band: d = signed distance from its centre line, s = position along it.</summary>
@@ -583,6 +793,7 @@ namespace ValheimHeraldryMod.Heraldry
             if (t.Kind == TinctureKind.Fur) return Fur(t.Name, x, y);
             if (t.Kind == TinctureKind.Tartan) return TartanAt(t.Sett, x, y);
             if (t.Kind == TinctureKind.Fretty) return Fretty(t, x, y);
+            if (t.Kind == TinctureKind.Seme) return Seme(t, x, y);
             return Lexicon.Palette.TryGetValue(t.Name, out var c) ? c : Magenta;
         }
 
@@ -638,6 +849,38 @@ namespace ValheimHeraldryMod.Heraldry
             }
             var c = Colour(t.Fret, x, y);
             return d < edge ? Mix(c, Black, 0.35f) : c;
+        }
+
+        /// <summary>Semé spacing: lattice cells per narrow side, on a whole field and on an ordinary or charge.</summary>
+        public const float SemePieces = 4.5f, SemedPieces = 9f;
+
+        /// <summary>The picture each semé charge uses (looked up once, not per sample).</summary>
+        private readonly Dictionary<Charge, ChargeArt> semeArt = new Dictionary<Charge, ChargeArt>();
+
+        /// <summary>
+        ///     Semé (2026-12-14): the base strewn with small copies of a charge in a staggered lattice (a quincunx),
+        ///     centred on the fess point and cut by whatever edge it meets, like a fur. Deterministic: position only.
+        /// </summary>
+        private Rgba Seme(Tincture t, float x, float y)
+        {
+            var under = Colour(t.Base, x, y);
+            var ch = t.SemeOf;
+            if (ch == null) return under;
+            float p = unit / (t.Fine ? SemedPieces : SemePieces);
+            float dx = (x - cxp) / p, dy = (y - cyp) / p;
+            // Two square lattices, one offset by half a cell: the nearer point of each
+            float ax = (float)Math.Round(dx), ay = (float)Math.Round(dy);
+            float bx = Floor(dx) + 0.5f, by = Floor(dy) + 0.5f;
+            float da = (dx - ax) * (dx - ax) + (dy - ay) * (dy - ay), db = (dx - bx) * (dx - bx) + (dy - by) * (dy - by);
+            float px = da <= db ? ax : bx, py = da <= db ? ay : by;
+            if (!semeArt.TryGetValue(ch, out var art))
+                semeArt[ch] = art = ch.ArtKey != null ? ChargeArtLibrary.Get(ch.ArtKey) : null;
+            var placed = new Placed
+            {
+                C = ch, X = cxp + px * p, Y = cyp + py * p, R = p * 0.21f, Art = art,
+                Fallback = !ch.Drawable || ((ch.ArtKey != null || ch.PackName != null) && art == null),
+            };
+            return DrawOne(placed, under, 0, x, y);
         }
 
         private Rgba Fur(string name, float x, float y)

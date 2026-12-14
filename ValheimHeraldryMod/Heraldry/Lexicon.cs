@@ -155,7 +155,51 @@ namespace ValheimHeraldryMod.Heraldry
             { "bordure", new OrdinaryEntry { Kind = OrdinaryKind.Bordure, SingleOnly = true } },
             { "border", new OrdinaryEntry { Kind = OrdinaryKind.Bordure, SingleOnly = true, PassableNote = "the heraldic term is 'bordure'" } },
             { "pall", new OrdinaryEntry { Kind = OrdinaryKind.Pall, SingleOnly = true } },
+            // Sub-ordinaries (2026-12-14)
+            { "canton", new OrdinaryEntry { Kind = OrdinaryKind.Canton, SingleOnly = true } },
+            { "quarter", new OrdinaryEntry { Kind = OrdinaryKind.Quarter, SingleOnly = true } },
+            { "inescutcheon", new OrdinaryEntry { Kind = OrdinaryKind.Inescutcheon, SingleOnly = true } },
+            { "escutcheon", new OrdinaryEntry { Kind = OrdinaryKind.Inescutcheon, SingleOnly = true } },
+            { "label", new OrdinaryEntry { Kind = OrdinaryKind.Label, SingleOnly = true } },
         };
+
+        public sealed class SemeEntry
+        {
+            /// <summary>The charge strewn ("billet").</summary>
+            public string Noun;
+            /// <summary>Its built-in tincture (bezanty = bezants, so or); null = the tincture follows ("billetty or").</summary>
+            public string Implied;
+        }
+
+        /// <summary>Semé with a name of its own (2026-12-14): "Azure billetty or", "Gules bezanty".</summary>
+        public static readonly Dictionary<string, SemeEntry> SemeForms = new Dictionary<string, SemeEntry>
+        {
+            { "billetty", new SemeEntry { Noun = "billet" } }, { "billety", new SemeEntry { Noun = "billet" } },
+            { "bezanty", new SemeEntry { Noun = "bezant", Implied = "or" } }, { "bezante", new SemeEntry { Noun = "bezant", Implied = "or" } },
+            { "platy", new SemeEntry { Noun = "plate", Implied = "argent" } }, { "platee", new SemeEntry { Noun = "plate", Implied = "argent" } },
+            { "crusilly", new SemeEntry { Noun = "cross crosslet" } }, { "crusily", new SemeEntry { Noun = "cross crosslet" } },
+            { "annuletty", new SemeEntry { Noun = "annulet" } }, { "annulety", new SemeEntry { Noun = "annulet" } },
+        };
+
+        /// <summary>Named semés whose charge has no art yet: understood, drawn as the plain field.</summary>
+        public static readonly Dictionary<string, string> SemeNeedsArt = new Dictionary<string, string>
+        {
+            { "goutty", "drops (gouttes)" }, { "gutty", "drops (gouttes)" }, { "estoilly", "estoiles" },
+            { "semy-de-lis", "fleurs-de-lis" }, { "seme-de-lis", "fleurs-de-lis" },
+        };
+
+        /// <summary>A charge noun in the plural, as blazon writes a semé ("mullets", "crosses crosslet").</summary>
+        public static string PluralOf(string singular)
+        {
+            foreach (var kv in Charges)
+                if (kv.Value.Plural && kv.Value.Singular == singular && kv.Value.PassableNote == null) return kv.Key;
+            if (singular.StartsWith("cross ")) return "crosses " + singular.Substring(6);
+            if (singular.EndsWith("'s head")) return singular.Substring(0, singular.Length - 7) + "s' heads";
+            return singular;
+        }
+
+        /// <summary>"semé of …": the general form.</summary>
+        public static bool IsSemeWord(string w) => w == "seme" || w == "semee" || w == "semy";
 
         /// <summary>Words that come after "cross" and make it a cross-shaped charge rather than the ordinary.</summary>
         public static readonly HashSet<string> CrossCharges = new HashSet<string>
@@ -389,6 +433,8 @@ namespace ValheimHeraldryMod.Heraldry
             yield return "per"; yield return "party"; yield return "quarterly"; yield return "sinister";
             yield return "counterchanged"; yield return "proper"; yield return "between"; yield return "on";
             yield return "disarmed"; yield return "morne"; yield return "plain";
+            yield return "seme"; yield return "difference"; yield return "pretence";
+            foreach (var k in SemeForms.Keys) yield return k;
         }
 
         public static string Suggest(string word)

@@ -15,7 +15,8 @@ namespace ValheimHeraldryMod.Heraldry
     ///         <item>the rest (its pure colour) in red, yellow and blue, converted from light mixing (RGB) to paint
     ///         mixing (RYB), so or is yellow and vert is half blue, half yellow.</item>
     ///     </list>
-    ///     Each tincture is paid once, however much of the arms it covers. Furs pay for both their colours, a tartan for each colour in its threadcount, proper
+    ///     Each tincture is paid once, however much of the arms it covers. Furs, fretty and semé pay for both their colours, a tartan for each colour in its threadcount, an
+    ///     inescutcheon for the arms on it, proper
     ///     costs nothing. When the total passes <c>maxTotal</c>, every paint is scaled down by the same factor.
     /// </summary>
     public static class PaintCost
@@ -184,6 +185,12 @@ namespace ValheimHeraldryMod.Heraldry
                     AddTincture(colours, t.Base);
                     AddTincture(colours, t.Fret);
                     return;
+                case TinctureKind.Seme:
+                    // The base and the strewn charge (with its own details)
+                    AddTincture(colours, t.Base);
+                    if (t.SemeOf != null)
+                        foreach (var ct in ChargeTinctures(t.SemeOf)) AddTincture(colours, ct);
+                    return;
                 case TinctureKind.Fur:
                     if (Furs.TryGetValue(t.Name, out var parts))
                         foreach (var p in parts) colours[p] = Ideal[p];
@@ -206,6 +213,9 @@ namespace ValheimHeraldryMod.Heraldry
                 foreach (var t in StyleTinctures(o.Style)) yield return t;
                 foreach (var c in o.Charges)
                     foreach (var t in ChargeTinctures(c)) yield return t;
+                // An inescutcheon's own arms (or what's on a canton) are painted too
+                if (o.Arms != null)
+                    foreach (var t in Tinctures(o.Arms)) yield return t;
             }
             foreach (var c in b.Charges)
                 foreach (var t in ChargeTinctures(c)) yield return t;

@@ -61,9 +61,7 @@ namespace ValheimHeraldryMod.Rendering
             ChargeLibrary.Instance.EnsureFor(blazon); // picture charges: decode, or note what's missing
             TextArt.EnsureFor(blazon);                // inscriptions' lettering (and whether mottos show)
             LogoArt.EnsureFor(blazon);                // the secret codes' game logos
-            foreach (var c in blazon.Charges) Ensure(c);
-            foreach (var o in blazon.Ordinaries)
-                foreach (var c in o.Charges) Ensure(c);
+            foreach (var c in blazon.AllCharges()) Ensure(c); // semé and inescutcheon charges too
         }
 
         private static void Ensure(Charge c)

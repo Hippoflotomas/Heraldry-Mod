@@ -16,7 +16,8 @@ players add themselves.
   plainly ("Red (gules)"). It writes the blazon for you, so you learn the language as you go.
 - **Advanced mode**: write the blazon yourself, with a live preview. Wrong words get a red wavy underline,
   words that are understood but not proper blazon ("gold" instead of "or") get a yellow dashed one, and
-  colour words get swatches. Hover over a word to see why. Save favourite arms and load them on any server.
+  colour words get swatches. Hover over a word to see why. Save favourite arms and load them on any server
+  from a grid of pictures, and export arms as a PNG or copy the blazon as text.
 - **Charges** (the pictures on a coat of arms): geometric charges drawn by the mod, the game's own trophy
   heads and any in-game item, and **your own pictures**, which are passed to other players on the server
   when they agree to take them.
@@ -73,12 +74,16 @@ tab is where you write it yourself, with the preview and the underlines guiding 
 (purple), tenné, sanguine, murrey; furs ermine, ermines, erminois, pean, vair, counter-vair, potent; any
 colour as a hex code (`#2a6041`). Plain names (red, gold, ...) are understood but marked as not proper blazon.
 **Fretty** (an interlaced trellis) goes on any of them: `Argent, fretty gules`, `Argent, a fess azure fretted or`.
+So does **semé** (strewn with a small charge): `Azure, semé of mullets or`, `Gules, billetty or`, `Azure bezanty`
+(also platy, crusilly, annuletty).
 
 **Field divisions**: per pale, per fess, per bend (sinister), per chevron, per saltire, quarterly; patterns
 paly, barry, bendy, chequy, lozengy, gyronny (optionally "of eight" and so on).
 
 **Ordinaries**: chief, fess, bar(s), pale, pallet(s), bend, bendlet(s), chevron, chevronel(s), cross, saltire,
-pile, pall, bordure. **Lines**: engrailed, invected, indented, dancetty, wavy, nebuly, embattled.
+pile, pall, bordure; canton (also sinister), quarter, inescutcheon (plain, or with arms of its own:
+`Or, a fess azure, an inescutcheon of (Gules, three mullets argent)`), and the label (`a label of three points
+argent`). **Lines**: engrailed, invected, indented, dancetty, wavy, nebuly, embattled.
 
 **Geometric charges**: mullet (also "of six points", "pierced"), roundel (bezant, plate, torteau, hurt,
 pellet, pomme, ogress, golpe), annulet, lozenge, mascle, rustre, fusil, billet, crescent, cross couped,
@@ -90,7 +95,8 @@ Bonemass, Moder, Yagluth, the Queen, Fader), and **any item** by its in-game nam
 
 **Placement and style**: in chief, in base, in pale, in fess, in bend, in saltire, in orle; between; on a
 (fess, chief, ...); points of the shield (*in dexter chief*, *in sinister base*, *in fess point*, ...);
-*in the first and fourth quarters*; voided, fimbriated, counterchanged; contourné, inverted, reversed.
+*in the first and fourth quarters*; voided, fimbriated, counterchanged; contourné, inverted, reversed; marks of
+cadency *for difference* (`a crescent argent for difference`).
 
 Good references: [drawshield.net](https://drawshield.net) and Wikipedia's "Glossary of heraldry".
 
@@ -158,6 +164,7 @@ themselves:
 | `heraldry_block` / `heraldry_unblock` / `heraldry_blocked` | never show a picture, for you only |
 | `heraldry_info` | the arms you're looking at, with each picture's fingerprint |
 | `heraldry_reload` | re-read your charge folder (admins: the server's too) |
+| `heraldry_export` [`own`/`heater`/`rect`] | save the arms you're looking at (or your shield) as a PNG in Documents\ValheimHeraldryMod\Exports; `heraldry_export text` copies the blazon |
 | `heraldry_blacklist` / `heraldry_unblacklist` / `heraldry_blacklisted` | admin: ban a picture on the server for everyone |
 
 Commands that take a name also work with no name on whatever you're looking at.

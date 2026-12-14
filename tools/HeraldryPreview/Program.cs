@@ -71,6 +71,8 @@ static class Program
                     mask[y * w + x] = dx * dx + dy * dy < 0.25f;
                 }
             }
+            if (args.Length > 5 && args[5] == "heater")
+                mask = FieldRenderer.HeaterMask(w, h); // a heater shield (an inescutcheon's shape)
             // optional 7th argument: compact | spread | reflow (how field charges use the tall banner)
             var arrangement = args.Length > 6
                 ? (FieldRenderer.Arrangement)Enum.Parse(typeof(FieldRenderer.Arrangement), args[6], true)

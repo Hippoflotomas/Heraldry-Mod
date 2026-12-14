@@ -84,6 +84,14 @@
     <EmbeddedResource Include="Package\icon.png">
       <LogicalName>ValheimHeraldryMod.ModIcon.png</LogicalName>
     </EmbeddedResource>
+    <!-- The Load window's bin and star (UI/UiIcons.cs), drawn by Hippo: 64x64 PNGs with a transparent background.
+         Until they exist the mod draws its own. -->
+    <EmbeddedResource Include="Art\UI\Bin.png" Condition="Exists('Art\UI\Bin.png')">
+      <LogicalName>ValheimHeraldryMod.UI.Bin.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Art\UI\Star.png" Condition="Exists('Art\UI\Star.png')">
+      <LogicalName>ValheimHeraldryMod.UI.Star.png</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="Art\Banner Bump Map.png">
       <LogicalName>ValheimHeraldryMod.ClothNormal.png</LogicalName>
     </EmbeddedResource>

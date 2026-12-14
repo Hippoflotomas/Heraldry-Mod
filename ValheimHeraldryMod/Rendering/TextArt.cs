@@ -54,6 +54,10 @@ namespace ValheimHeraldryMod.Rendering
                 foreach (var c in o.Charges) if (c.Inscription != null) yield return c.Inscription;
             }
             foreach (var c in b.Charges) if (c.Inscription != null) yield return c.Inscription;
+            // An inescutcheon's (or canton's) own arms may carry words too
+            foreach (var o in b.Ordinaries)
+                if (o.Arms != null)
+                    foreach (var i in Inscriptions(o.Arms)) yield return i;
         }
 
         private static TMP_FontAsset Font()

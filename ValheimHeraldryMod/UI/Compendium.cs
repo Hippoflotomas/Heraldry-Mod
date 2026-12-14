@@ -54,7 +54,9 @@ namespace ValheimHeraldryMod.UI
                 "",
                 H("The editor"),
                 "The <b>Basic</b> tab builds a blazon from drop-downs and shows the words it makes. The <b>Advanced</b> tab lets you write it: " +
-                "red wavy underline = not understood, yellow dashed = understood but not proper blazon. Hover over a word to see why.")),
+                "red wavy underline = not understood, yellow dashed = understood but not proper blazon. Hover over a word to see why.",
+                "<b>Save as</b> keeps the arms under a name; <b>Load</b> shows your saved arms as pictures (star the ones you use most). " +
+                "<b>Export image</b> saves a PNG in Documents\\ValheimHeraldryMod\\Exports, and <b>Copy text</b> puts the blazon on the clipboard.")),
 
             new KeyValuePair<string, string>("Heraldry 2: Colours (tinctures)", string.Join("\n",
                 "Heraldic colours are called <b>tinctures</b>.",
@@ -82,6 +84,10 @@ namespace ValheimHeraldryMod.UI
                 E("Azure, a fess argent between three mullets of the second"),
                 "<b>Fretty</b> / <b>fretted</b>: covered with an interlaced trellis of the second colour. " +
                 E("Argent, fretty gules") + "  " + E("Argent, a fess azure fretted or"),
+                "<b>Semé</b>: strewn all over with a small charge. " + E("Azure, semé of mullets or") + "  " + E("Argent, a fess gules semé of mullets or"),
+                "Some have names of their own: <b>billetty</b> (billets), <b>crusilly</b> (crosses crosslet), <b>annuletty</b> (annulets) " +
+                "take a colour; <b>bezanty</b> (gold roundels) and <b>platy</b> (silver ones) don't. " + E("Gules, billetty or") + "  " + E("Azure bezanty"),
+                "On a divided field a semé can be counterchanged. " + E("Per pale or and azure, semé of mullets counterchanged"),
                 "<b>Tartan</b>: a woven tartan from a threadcount (see the tartan page).",
                 "",
                 "Old heraldry says never put a metal on a metal or a colour on a colour. This mod doesn't enforce it.")),
@@ -99,6 +105,16 @@ namespace ValheimHeraldryMod.UI
                 "<b>Pile</b>: a wedge pointing down from the top (up to three). " + E("Vert, a pile or"),
                 "<b>Pall</b>: a Y shape. " + E("Gules, a pall argent"),
                 "<b>Bordure</b>: a border all round the edge. " + E("Quarterly or and azure, a bordure engrailed gules"),
+                "",
+                H("Smaller ones"),
+                "<b>Canton</b>: a square in the top left corner (as you look at it); a <b>quarter</b> is a bigger one. " +
+                "<b>A sinister canton</b> sits top right. It stays below a chief and inside a bordure, and can carry a charge or an ordinary. " +
+                E("Azure, a canton argent charged with a cross gules") + "  " + E("Or, three mullets azure, a canton gules"),
+                "<b>Inescutcheon</b>: a small shield in the middle. Plain, or with whole arms of its own in round brackets " +
+                "(one level only; <b>escutcheon</b> and <b>of pretence</b> work too). " +
+                E("Gules, an inescutcheon argent") + "  " + E("Or, a fess azure, an inescutcheon of (Gules, three mullets argent)"),
+                "<b>Label</b>: a bar with three hanging points (or <b>of five points</b>) near the top, laid over everything. " +
+                "Traditionally the mark of an eldest son. " + E("Azure, a lion or, a label of three points argent"),
                 "",
                 H("Extras"),
                 "<b>Lines</b>: any ordinary can be engrailed, wavy, embattled and so on. " + E("Vert, a fess wavy argent"),
@@ -124,6 +140,8 @@ namespace ValheimHeraldryMod.UI
                 "in dexter / middle / sinister base, in honour point, in fess point (the centre), in nombril point. " +
                 "Dexter is the bearer's right, which is <i>your left</i> as you look at it. " + E("Or, a mullet in dexter chief azure"),
                 "<b>Quarters</b>: " + E("Quarterly azure and sable, in the first and fourth quarters a mullet or"),
+                "<b>For difference</b>: a small mark that tells family members apart (a crescent for a second son, a mullet for a third, " +
+                "an annulet for a fifth), drawn small at the honour point over everything. " + E("Azure, a bend or, a crescent argent for difference"),
                 "",
                 H("Turning and styling"),
                 "<b>Contourné</b>: facing the other way. <b>Inverted</b> or <b>reversed</b>: upside down. " + E("Gules, a crescent inverted argent"),

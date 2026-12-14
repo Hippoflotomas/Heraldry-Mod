@@ -43,7 +43,7 @@ namespace ValheimHeraldryMod.Heraldry
         public override string ToString() => $"{Word}:{Status}{(Message == null ? "" : " (" + Message + ")")}";
     }
 
-    public enum TinctureKind { Metal, Colour, Stain, Fur, Hex, Proper, Counterchanged, Tartan, Fretty }
+    public enum TinctureKind { Metal, Colour, Stain, Fur, Hex, Proper, Counterchanged, Tartan, Fretty, Seme }
 
     public sealed class Tincture
     {
@@ -59,8 +59,13 @@ namespace ValheimHeraldryMod.Heraldry
         ///     in <see cref="Fret"/> ("Argent, fretty gules"; "a fess azure fretted or").
         /// </summary>
         public Tincture Base, Fret;
-        /// <summary>Fretty on an ordinary or charge: a finer trellis than on a whole field.</summary>
+        /// <summary>Fretty or semé on an ordinary or charge: a finer pattern than on a whole field.</summary>
         public bool Fine;
+        /// <summary>
+        ///     Semé (Kind = Seme, 2026-12-14): <see cref="Base"/> strewn with small copies of this charge in its own
+        ///     tincture, cut by the edges ("Azure, semé of mullets or"; "a fess gules billetty or").
+        /// </summary>
+        public Charge SemeOf;
 
         public override string ToString() => Name;
     }
@@ -71,7 +76,13 @@ namespace ValheimHeraldryMod.Heraldry
 
     public enum LineKind { Straight, Engrailed, Invected, Indented, Dancetty, Wavy, Nebuly, Embattled }
 
-    public enum OrdinaryKind { Chief, Fess, Pale, Bend, BendSinister, Chevron, Cross, Saltire, Pile, Bordure, Pall }
+    /// <summary>
+    ///     The ordinaries and sub-ordinaries. Canton, Quarter, Inescutcheon and Label added 2026-12-14: a canton (or
+    ///     the larger quarter) is a square in dexter chief (sinister with <see cref="Ordinary.Sinister"/>), an
+    ///     inescutcheon a small shield at the fess point (plain, or carrying whole arms of its own), a label a bar with
+    ///     hanging points across the chief, laid over everything.
+    /// </summary>
+    public enum OrdinaryKind { Chief, Fess, Pale, Bend, BendSinister, Chevron, Cross, Saltire, Pile, Bordure, Pall, Canton, Quarter, Inescutcheon, Label }
 
     /// <summary>The field: one tincture, a partition, or a variation (two tinctures repeated).</summary>
     public sealed class Field
@@ -118,6 +129,18 @@ namespace ValheimHeraldryMod.Heraldry
         ///     The charges are arranged as if it weren't there (2026-10-25).
         /// </summary>
         public bool OverAll;
+        /// <summary>A canton or quarter in sinister chief instead of dexter ("a sinister canton", "a canton sinister").</summary>
+        public bool Sinister;
+        /// <summary>A label's points ("a label of five points"); 3 by default.</summary>
+        public int Points = 3;
+        /// <summary>
+        ///     An inescutcheon carrying whole arms ("an inescutcheon of (Azure, a mullet or)"); null for a plain one.
+        ///     One level only: these arms never hold arms of their own.
+        /// </summary>
+        public Blazon Arms;
+
+        /// <summary>Canton, quarter, inescutcheon: drawn after the other ordinaries, and charges make room for them.</summary>
+        public bool SitsOnTop => Kind == OrdinaryKind.Canton || Kind == OrdinaryKind.Quarter || Kind == OrdinaryKind.Inescutcheon;
     }
 
     /// <summary>
@@ -193,6 +216,11 @@ namespace ValheimHeraldryMod.Heraldry
         /// <summary>"langued azure": the tongue. Null = same as the charge.</summary>
         public Tincture Langued;
         public MaskMode Mask;
+        /// <summary>
+        ///     A mark of cadency ("a crescent argent for difference", 2026-12-14): small, at the honour point, laid over
+        ///     everything else.
+        /// </summary>
+        public bool ForDifference;
     }
 
     public sealed class Blazon
@@ -221,15 +249,49 @@ namespace ValheimHeraldryMod.Heraldry
             get
             {
                 int n = Field != null && (Field.Partition != PartitionKind.None || Field.Variation != VariationKind.None ||
-                                          Field.Tinctures.Exists(t => t != null && (t.Kind == TinctureKind.Tartan || t.Kind == TinctureKind.Fretty))) ? 1 : 0;
+                                          Field.Tinctures.Exists(t => t != null && (t.Kind == TinctureKind.Tartan || t.Kind == TinctureKind.Fretty || t.Kind == TinctureKind.Seme))) ? 1 : 0;
                 foreach (var o in Ordinaries)
                 {
                     n += Math.Max(1, o.Count);
                     foreach (var c in o.Charges) n += Math.Max(1, c.Count);
+                    if (o.Arms != null) n += o.Arms.Elements; // an inescutcheon's own arms count in full
                 }
                 foreach (var c in Charges) n += Math.Max(1, c.Count);
                 return n;
             }
+        }
+
+        /// <summary>
+        ///     Every charge in the arms, wherever it sits: on the field, on ordinaries, strewn as a semé, and inside an
+        ///     inescutcheon's own arms (2026-12-14). For anything that needs to know which pictures the arms use.
+        /// </summary>
+        public IEnumerable<Charge> AllCharges()
+        {
+            var seen = new List<Charge>();
+            foreach (var c in Charges) Collect(c, seen);
+            foreach (var o in Ordinaries)
+            {
+                SemeCharges(o.Tincture, seen);
+                foreach (var c in o.Charges) Collect(c, seen);
+                if (o.Arms != null) foreach (var c in o.Arms.AllCharges()) if (!seen.Contains(c)) seen.Add(c);
+            }
+            if (Field != null) foreach (var t in Field.Tinctures) SemeCharges(t, seen);
+            return seen;
+        }
+
+        private static void Collect(Charge c, List<Charge> into)
+        {
+            if (c == null || into.Contains(c)) return;
+            into.Add(c);
+            SemeCharges(c.Tincture, into);
+        }
+
+        private static void SemeCharges(Tincture t, List<Charge> into)
+        {
+            if (t == null) return;
+            if (t.Kind == TinctureKind.Seme && t.SemeOf != null) Collect(t.SemeOf, into);
+            SemeCharges(t.Base, into);
+            SemeCharges(t.Fret, into);
         }
 
         /// <summary>True when nothing is marked Wrong and there is a field to draw.</summary>

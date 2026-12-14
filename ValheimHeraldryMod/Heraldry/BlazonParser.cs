@@ -19,6 +19,12 @@ namespace ValheimHeraldryMod.Heraldry
             public WordNote Note;
             /// <summary>A comma or semicolon came just before this word.</summary>
             public bool AfterComma;
+            /// <summary>
+            ///     A group in parentheses ("(Azure, a mullet or)"): the text inside and where it starts in the blazon.
+            ///     Only an inescutcheon's own arms use one (2026-12-14).
+            /// </summary>
+            public string Inner;
+            public int InnerStart;
         }
 
         private readonly List<Tok> toks = new List<Tok>();
@@ -79,6 +85,23 @@ namespace ValheimHeraldryMod.Heraldry
             Tokenize(text);
         }
 
+        /// <summary>
+        ///     An inescutcheon's own arms, inside the parentheses (2026-12-14). Its bracketed charges carry on the outer
+        ///     blazon's count, so the hidden tail of picture fingerprints (one list for the whole text) still lines up.
+        /// </summary>
+        private BlazonParser(string inner, bool trusted, string[] outerTail, int firstPack)
+        {
+            this.trusted = trusted;
+            tail = outerTail;
+            packCount = firstPack;
+            nested = true;
+            result.Text = inner;
+            Tokenize(inner);
+        }
+
+        /// <summary>Parsing an inescutcheon's arms: no parentheses (one level only), no tattering.</summary>
+        private readonly bool nested;
+
         private readonly string[] tail;
         private int packCount; // bracketed charges seen so far: each one's place in the tail
 
@@ -106,6 +129,33 @@ namespace ValheimHeraldryMod.Heraldry
                     var bt = new Tok { Text = "[" + Spaces(Fold(inner)).Replace(" :", ":").Replace(": ", ":") + "]", Note = bn };
                     toks.Add(bt);
                     if (!closed) Mark(bt, WordStatus.Wrong, "the closing ] is missing");
+                    continue;
+                }
+                if (c == '(')
+                {
+                    // (Azure, a mullet or): an inescutcheon's own arms, one token; parsed as arms of their own later
+                    i++;
+                    int depth = 0;
+                    bool nestedParen = false;
+                    while (i < text.Length && (text[i] != ')' || depth > 0))
+                    {
+                        if (text[i] == '(') { depth++; nestedParen = true; }
+                        else if (text[i] == ')') depth--;
+                        i++;
+                    }
+                    bool closed = i < text.Length;
+                    if (closed) i++;
+                    var pn = new WordNote { Start = start, Length = i - start, Word = text.Substring(start, i - start), Status = (WordStatus)(-1) };
+                    result.Words.Add(pn);
+                    var pt = new Tok
+                    {
+                        Text = "(arms)", Note = pn, AfterComma = comma,
+                        Inner = text.Substring(start + 1, (closed ? i - 1 : i) - start - 1), InnerStart = start + 1,
+                    };
+                    comma = false;
+                    toks.Add(pt);
+                    if (!closed) Mark(pt, WordStatus.Wrong, "the closing ) is missing");
+                    else if (nestedParen) Mark(pt, WordStatus.Wrong, "arms within arms within arms: an inescutcheon's arms can't hold another set in brackets");
                     continue;
                 }
                 if (IsQuote(c))
@@ -149,6 +199,8 @@ namespace ValheimHeraldryMod.Heraldry
         private static bool IsBracketed(string t) => t != null && t.Length >= 2 && t[0] == '[';
 
         private static bool IsQuoted(string t) => t != null && t.Length >= 2 && t[0] == '"';
+
+        private static bool IsGroup(Tok t) => t != null && t.Inner != null;
 
         private static string Spaces(string s) => string.Join(" ", s.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries));
 
@@ -217,6 +269,16 @@ namespace ValheimHeraldryMod.Heraldry
         /// <summary>"[slightly | badly] tattered," before the field: not blazon, this mod's own words (Hippo, 2026-10-14).</summary>
         private void ParseTattered()
         {
+            if (nested)
+            {
+                // Tattering is about the whole cloth, not the arms on an inescutcheon
+                if (Cur == "tattered" || ((Cur == "slightly" || Cur == "badly") && Peek(1) == "tattered"))
+                {
+                    if (Cur != "tattered") Take(WordStatus.Wrong, "tattering is for the whole banner: put it at the very start of the blazon");
+                    Take(WordStatus.Wrong, "tattering is for the whole banner: put it at the very start of the blazon");
+                }
+                return;
+            }
             const string Note = "Heraldry Mod's own word, not blazon: torn cloth on banners and tabards, worn paint on shields";
             if ((Cur == "slightly" || Cur == "badly") && Peek(1) == "tattered")
             {
@@ -407,6 +469,33 @@ namespace ValheimHeraldryMod.Heraldry
 
             if (w == "and") { Take(); return; }
 
+            if (IsGroup(CurTok))
+            {
+                if (CurTok.Note.Status != WordStatus.Wrong)
+                    Take(WordStatus.Wrong, "brackets ( ) hold an inescutcheon's own arms: 'an inescutcheon of (Azure, a mullet or)'");
+                else pos++;
+                return;
+            }
+
+            // "Azure, semé of mullets or" / "Gules, billetty or" (a comma between): the field, or what was just named,
+            // is strewn with the charge
+            if (IsSemeStart())
+            {
+                if (lastObject is Ordinary so && so.Tincture != null && !IsPlainArms(so))
+                    so.Tincture = ParseSeme(so.Tincture, true);
+                else if (lastObject is Charge sc && sc.Tincture != null && sc.Tincture.Kind != TinctureKind.Proper && sc.Tincture.Kind != TinctureKind.Seme)
+                    sc.Tincture = ParseSeme(sc.Tincture, true);
+                else if (lastObject == null && result.Field != null && result.Field.Tinctures.Count > 0 &&
+                         result.Field.Tinctures.TrueForAll(t => t != null && t.Kind != TinctureKind.Seme))
+                    SemeField();
+                else
+                {
+                    Take(WordStatus.Wrong, "semé: nothing to strew it on here");
+                    SkipSemeRest();
+                }
+                return;
+            }
+
             if (w == "on" || (w == "charged" && Peek(1) == "with"))
             {
                 var onTok = Take();
@@ -430,13 +519,30 @@ namespace ValheimHeraldryMod.Heraldry
                     SkipFillers();
                     host = ParseOrdinaryOrCharge();
                 }
-                if (host is Ordinary ord)
+                if (host is Ordinary armed && armed.Arms != null)
+                    Mark(onTok, WordStatus.Wrong, "this inescutcheon has arms of its own: put its charges inside the brackets");
+                else if (host is Ordinary ord)
                 {
                     SkipFillers();
                     if (!AtEnd && Cur != "and")
                     {
                         var c = ParseOrdinaryOrCharge();
-                        if (c is Charge ch)
+                        if (c is Ordinary inner && inner != ord)
+                        {
+                            if (ord.Kind == OrdinaryKind.Canton || ord.Kind == OrdinaryKind.Quarter || ord.Kind == OrdinaryKind.Inescutcheon)
+                            {
+                                // "a canton argent charged with a cross gules": the cross is drawn within the canton, as
+                                // if the canton were a little field of its own (2026-12-14)
+                                result.Ordinaries.Remove(inner);
+                                if (ord.Arms == null)
+                                    ord.Arms = new Blazon { Text = "", Field = new Field { Tinctures = { ord.Tincture } } };
+                                ord.Arms.Ordinaries.Add(inner);
+                                lastObject = ord;
+                            }
+                            else
+                                Mark(onTok, WordStatus.Unsupported, $"an ordinary on a {ord.Kind.ToString().ToLowerInvariant()} isn't drawn on it yet; drawn on the field (on a canton, quarter or inescutcheon it works)");
+                        }
+                        else if (c is Charge ch)
                         {
                             result.Charges.Remove(ch);
                             ch.Placement = Placement.On;
@@ -691,6 +797,15 @@ namespace ValheimHeraldryMod.Heraldry
                 earlyTincture = early;
             }
 
+            // "a sinister canton", "a sinister quarter": in sinister chief
+            bool sinisterFirst = false;
+            if (w == "sinister" && (Peek(1) == "canton" || Peek(1) == "quarter"))
+            {
+                Take();
+                sinisterFirst = true;
+                w = Cur;
+            }
+
             // "cross crosslet", "cross moline": a cross-shaped charge, not the ordinary
             if ((w == "cross" || w == "crosses") && Peek(1) != null && Lexicon.CrossCharges.Contains(Peek(1)))
             {
@@ -706,7 +821,9 @@ namespace ValheimHeraldryMod.Heraldry
             }
 
             if (Lexicon.Ordinaries.TryGetValue(w, out var oe) && !(count > 1 && (w == "saltire" || w == "cross")))
-                return FinishOrdinary(oe, countTok, count, hadCount);
+            {
+                return FinishOrdinary(oe, countTok, count, hadCount, sinisterFirst);
+            }
 
             // Possessive heads: "a stag's head caboshed"
             if ((w.EndsWith("'s") || w.EndsWith("s'")) && (Peek(1) == "head" || Peek(1) == "heads"))
@@ -918,11 +1035,11 @@ namespace ValheimHeraldryMod.Heraldry
             return true;
         }
 
-        private Ordinary FinishOrdinary(Lexicon.OrdinaryEntry oe, Tok countTok, int count, bool hadCount)
+        private Ordinary FinishOrdinary(Lexicon.OrdinaryEntry oe, Tok countTok, int count, bool hadCount, bool sinisterFirst = false)
         {
             lastCharge = null;
             var nounTok = Take(oe.PassableNote == null ? WordStatus.Correct : WordStatus.Passable, oe.PassableNote);
-            var o = new Ordinary { Kind = oe.Kind, Count = count, Diminutive = oe.Diminutive };
+            var o = new Ordinary { Kind = oe.Kind, Count = count, Diminutive = oe.Diminutive, Sinister = sinisterFirst };
 
             if (oe.Plural && !hadCount)
             {
@@ -955,7 +1072,56 @@ namespace ValheimHeraldryMod.Heraldry
                 Take();
                 o.Kind = OrdinaryKind.BendSinister;
             }
+            if ((o.Kind == OrdinaryKind.Canton || o.Kind == OrdinaryKind.Quarter) && Cur == "sinister")
+            {
+                Take();
+                o.Sinister = true;
+            }
+            if (o.Kind == OrdinaryKind.Label)
+            {
+                o.OverAll = true; // a label lies over everything, and the charges don't make room for it
+                if (Cur == "of" && Peek(2) != null && (Peek(2) == "points" || Peek(2) == "point") &&
+                    (Lexicon.Numbers.ContainsKey(Peek(1)) || IsDigits(Peek(1))))
+                {
+                    Take();
+                    var pointsTok = CurTok;
+                    int pts = TakeNumber();
+                    Take();
+                    if (pts < 3 || pts > 5) Mark(pointsTok, WordStatus.Wrong, "a label has three to five points; drawn with three");
+                    else o.Points = pts;
+                }
+            }
+            if (o.Kind == OrdinaryKind.Inescutcheon)
+            {
+                if (Cur == "of" && (Peek(1) == "pretence" || Peek(1) == "pretense"))
+                {
+                    Take(WordStatus.Correct, "an escutcheon of pretence: drawn like any inescutcheon");
+                    Take(WordStatus.Correct, "an escutcheon of pretence: drawn like any inescutcheon");
+                }
+                if (Cur == "of" && IsGroup(CurTokAt(1)))
+                {
+                    Take();
+                    if (ParseInescutcheonArms(o))
+                    {
+                        result.Ordinaries.Add(o);
+                        Finished(o);
+                    }
+                    return o;
+                }
+                if (IsGroup(CurTok))
+                {
+                    Mark(CurTok, WordStatus.Wrong, "write 'of' before the arms: 'an inescutcheon of (Azure, a mullet or)'");
+                    pos++;
+                    return o;
+                }
+            }
+            var lineTok = CurTok;
             o.Line = TryLine();
+            if (o.Line != LineKind.Straight && (o.Kind == OrdinaryKind.Inescutcheon || o.Kind == OrdinaryKind.Label))
+            {
+                Mark(lineTok, WordStatus.NotDrawnYet, $"lines on a {nounTok.Text} aren't drawn; drawn plain");
+                o.Line = LineKind.Straight;
+            }
             if (o.Kind == OrdinaryKind.Bend && o.Line == LineKind.Straight && Cur == "sinister")
             {
                 Take();
@@ -989,10 +1155,243 @@ namespace ValheimHeraldryMod.Heraldry
             o.Tincture = t;
             ParseStyle(o.Style, beforeTincture: false);
             OrdinaryInscription(o);
+            if (Cur == "for" && Peek(1) == "difference")
+            {
+                // "a label argent for difference": a label is a mark of cadency anyway
+                Take(WordStatus.Correct, "a mark of cadency");
+                Take(WordStatus.Correct, "a mark of cadency");
+                if (o.Kind != OrdinaryKind.Label)
+                    Mark(toks[pos - 2], WordStatus.Wrong, "only a label or a small charge (a crescent, a mullet…) is borne for difference");
+            }
             result.Ordinaries.Add(o);
             Finished(o);
             return o;
         }
+
+        private Tok CurTokAt(int k) => pos + k < toks.Count ? toks[pos + k] : null;
+
+        /// <summary>An inescutcheon carrying whole arms: its tincture belongs to the arms inside, not to semé or fretty.</summary>
+        private static bool IsPlainArms(Ordinary o) => o.Arms != null;
+
+        /// <summary>
+        ///     "of (Azure, a mullet or)": the arms inside the parentheses, parsed as a blazon of their own. Their words
+        ///     take the place of the bracket token in the editor's notes, so every word inside is checked and underlined
+        ///     like the rest.
+        /// </summary>
+        private bool ParseInescutcheonArms(Ordinary o)
+        {
+            var g = CurTok;
+            pos++;
+            if (g.Note.Status == WordStatus.Wrong) return false; // unclosed or nested brackets, already explained
+            if (nested)
+            {
+                Mark(g, WordStatus.Wrong, "an inescutcheon's arms can't hold another inescutcheon with arms of its own");
+                return false;
+            }
+            if (g.Inner.Trim().Length == 0)
+            {
+                Mark(g, WordStatus.Wrong, "empty brackets: put the inescutcheon's arms inside, e.g. (Azure, a mullet or)");
+                return false;
+            }
+            var inner = new BlazonParser(g.Inner, trusted, tail, packCount);
+            var arms = inner.Run();
+            packCount = inner.packCount;
+
+            // The bracket token becomes "(" and ")" with the inner words between, shifted to where they are in the text
+            int at = result.Words.IndexOf(g.Note);
+            var close = new WordNote { Start = g.Note.Start + g.Note.Length - 1, Length = 1, Word = ")", Status = WordStatus.Correct };
+            bool closed = g.Note.Word.EndsWith(")");
+            g.Note.Length = 1;
+            g.Note.Word = "(";
+            g.Note.Status = WordStatus.Correct;
+            g.Note.Message = null;
+            var shifted = new List<WordNote>();
+            foreach (var wn in arms.Words)
+            {
+                wn.Start += g.InnerStart;
+                shifted.Add(wn);
+            }
+            if (closed) shifted.Add(close);
+            result.Words.InsertRange(at + 1, shifted);
+            foreach (var m in arms.Messages) result.Messages.Add("Inescutcheon: " + m);
+            if (arms.Field == null || arms.Field.Tinctures.Count == 0)
+            {
+                Mark(g, WordStatus.Wrong, "the inescutcheon's arms need a field, e.g. (Azure, a mullet or)");
+                return false;
+            }
+            arms.Tattered = 0;
+            o.Arms = arms;
+            o.Tincture = arms.Field.Tinctures[0]; // stands for the whole arms where one colour is needed (previews)
+            mentioned.AddRange(inner.mentioned);
+            return true;
+        }
+
+        // ------------------------------------------------------------------ semé
+
+        /// <summary>"semé of …", or a named semé ("billetty", "bezanty").</summary>
+        private bool IsSemeStart() =>
+            Cur != null && (Lexicon.IsSemeWord(Cur) || Lexicon.SemeForms.ContainsKey(Cur) || Lexicon.SemeNeedsArt.ContainsKey(Cur));
+
+        /// <summary>
+        ///     Reads a semé starting at its word and returns <paramref name="baseT"/> strewn with the charge
+        ///     (2026-12-14), or <paramref name="baseT"/> unchanged when it can't be drawn (marked).
+        ///     <paramref name="fine"/>: on an ordinary or charge, a smaller pattern than on the whole field.
+        /// </summary>
+        private Tincture ParseSeme(Tincture baseT, bool fine)
+        {
+            var c = ParseSemeCharge(out var word);
+            if (c == null) return baseT;
+            if (c.Tincture != null && c.Tincture.Kind == TinctureKind.Counterchanged)
+            {
+                Mark(word, WordStatus.Wrong, "a counterchanged semé needs a divided field: 'Per pale or and azure, semé of mullets counterchanged'");
+                return baseT;
+            }
+            return MakeSeme(baseT, c, fine);
+        }
+
+        /// <summary>The whole field strewn ("Azure, semé of mullets or"); counterchanged on a divided field swaps per side.</summary>
+        private void SemeField()
+        {
+            var c = ParseSemeCharge(out var word);
+            if (c == null) return;
+            var tinctures = result.Field.Tinctures;
+            bool counter = c.Tincture != null && c.Tincture.Kind == TinctureKind.Counterchanged;
+            if (counter && tinctures.Count != 2)
+            {
+                Mark(word, WordStatus.Wrong, "a counterchanged semé needs a field of two tinctures");
+                return;
+            }
+            var plain = new List<Tincture>(tinctures); // each side takes the other side's own colour, not its semé
+            for (int i = 0; i < tinctures.Count; i++)
+            {
+                var each = counter ? WithTincture(c, plain[1 - i]) : c;
+                tinctures[i] = MakeSeme(plain[i], each, false);
+            }
+        }
+
+        /// <summary>The charge a semé strews, its tincture included; null if it can't be drawn (marked).</summary>
+        private Charge ParseSemeCharge(out Tok word)
+        {
+            word = Take();
+            string w = word.Text;
+            if (Lexicon.SemeNeedsArt.TryGetValue(w, out var what))
+            {
+                Mark(word, WordStatus.NotDrawnYet, $"{what} need art; drawn as the plain tincture for now");
+                SkipSemeRest();
+                return null;
+            }
+            if (Lexicon.SemeForms.TryGetValue(w, out var form))
+            {
+                var named = new Charge { Count = 1, Noun = form.Noun, Drawable = true };
+                if (form.Implied != null)
+                {
+                    named.Tincture = new Tincture { Kind = Lexicon.Tinctures[form.Implied].Kind, Name = form.Implied };
+                    Mark(word, WordStatus.Correct, $"semé of {Lexicon.PluralOf(form.Noun)} ({form.Implied})");
+                }
+                else if (TryTincture(out var nt, false, true)) named.Tincture = nt;
+                else
+                {
+                    Mark(word, WordStatus.Wrong, $"{w} in what? e.g. '{w} or'");
+                    return null;
+                }
+                if (named.Tincture.Kind == TinctureKind.Seme) { Mark(word, WordStatus.Wrong, "a semé of a semé"); return null; }
+                return named;
+            }
+            // semé of <charge> <tincture>
+            if (Cur != "of")
+            {
+                Mark(word, WordStatus.Wrong, "semé of what? e.g. 'semé of mullets or'");
+                return null;
+            }
+            Take();
+            if (AtEnd) { Mark(word, WordStatus.Wrong, "semé of what? e.g. 'semé of mullets or'"); return null; }
+            if (Cur != null && (Lexicon.Numbers.ContainsKey(Cur) || IsDigits(Cur)) && Cur != "a")
+                Take(WordStatus.Wrong, "a semé is strewn all over; it has no count");
+
+            // The charge is read like any other, then taken back out of the arms: it lives in the tincture.
+            // Everything a charge parse may touch is put back afterwards.
+            var keepLastCharge = lastCharge;
+            var keepLastObject = lastObject;
+            var keepPlacement = pendingPlacement;
+            var keepQuarters = pendingQuarters;
+            bool keepOverAll = pendingOverAll;
+            var keepEarly = earlyTincture;
+            var keepAttitudes = new List<Tok>(attitudeToks);
+            var keepAwaiting = new List<Ordinary>(awaitingTincture);
+            pendingPlacement = Placement.None;
+            pendingOverAll = false;
+            awaitingTincture.Clear();
+            var thing = ParseOrdinaryOrCharge();
+            lastCharge = keepLastCharge;
+            lastObject = keepLastObject;
+            pendingPlacement = keepPlacement;
+            pendingQuarters = keepQuarters;
+            pendingOverAll = keepOverAll;
+            earlyTincture = keepEarly;
+            attitudeToks.Clear();
+            attitudeToks.AddRange(keepAttitudes);
+            awaitingTincture.Clear();
+            awaitingTincture.AddRange(keepAwaiting);
+
+            if (thing is Ordinary od)
+            {
+                result.Ordinaries.Remove(od);
+                Mark(word, WordStatus.Wrong, "a semé is of small charges (mullets, billets…), not ordinaries");
+                return null;
+            }
+            if (!(thing is Charge sc)) return null;
+            result.Charges.Remove(sc);
+            sc.Count = 1;
+            sc.Placement = Placement.None;
+            sc.Rows = null;
+            if (sc.Tincture == null && sc.ArtKey == null && sc.PackName == null && sc.Drawable)
+                return null; // "'mullet' needs a tincture" is already in the messages
+            if (sc.Tincture != null && sc.Tincture.Kind == TinctureKind.Seme)
+            {
+                Mark(word, WordStatus.Wrong, "a semé of a semé");
+                return null;
+            }
+            if (sc.Noun == "scroll")
+            {
+                Mark(word, WordStatus.Wrong, "a scroll or a wide picture can't be strewn as a semé");
+                return null;
+            }
+            return sc;
+        }
+
+        /// <summary>After a semé that can't be drawn: its tincture, so it isn't reported as a second mistake.</summary>
+        private void SkipSemeRest()
+        {
+            if (Cur == "of")
+            {
+                Take();
+                while (!AtEnd && !CurTok.AfterComma && Cur != "and" && Cur != "on" && Cur != "between")
+                {
+                    bool tincture = Lexicon.Tinctures.ContainsKey(Cur);
+                    Take(WordStatus.Correct);
+                    if (tincture) break;
+                }
+                return;
+            }
+            if (Cur != null && Lexicon.Tinctures.ContainsKey(Cur)) Take();
+        }
+
+        private static Tincture MakeSeme(Tincture b, Charge c, bool fine) => new Tincture
+        {
+            Kind = TinctureKind.Seme,
+            Name = b.Name + " semé of " + Lexicon.PluralOf(c.Noun) + (c.Tincture != null ? " " + c.Tincture.Name : ""),
+            Base = b, SemeOf = c, Fine = fine,
+            Hex = b.Kind == TinctureKind.Hex || b.Kind == TinctureKind.Tartan || b.Kind == TinctureKind.Fretty ? b.Hex
+                : Lexicon.Palette.TryGetValue(b.Name, out var col) ? col : b.Hex,
+        };
+
+        /// <summary>A copy of a charge in another tincture (a counterchanged semé: one per side of the field).</summary>
+        private static Charge WithTincture(Charge c, Tincture t) => new Charge
+        {
+            Count = 1, Noun = c.Noun, Attitudes = c.Attitudes, Tincture = t, Style = c.Style, Points = c.Points,
+            Pierced = c.Pierced, Drawable = c.Drawable, ArtKey = c.ArtKey, PackName = c.PackName, Hash = c.Hash,
+            PackIndex = c.PackIndex, Armed = c.Armed, Langued = c.Langued, Mask = c.Mask,
+        };
 
         /// <summary>Words along an ordinary: a fess, chief, cross, pale or bend (one of them, not bars or pallets).</summary>
         private void OrdinaryInscription(Ordinary o)
@@ -1253,6 +1652,20 @@ namespace ValheimHeraldryMod.Heraldry
                     c.Inscription = null;
                 }
             }
+            if (Cur == "for" && Peek(1) == "difference")
+            {
+                // "a crescent argent for difference": a mark of cadency, small at the honour point over everything
+                Take(WordStatus.Correct, "a mark of cadency: drawn small at the honour point, over everything");
+                Take(WordStatus.Correct, "a mark of cadency: drawn small at the honour point, over everything");
+                c.ForDifference = true;
+                c.Placement = Placement.HonourPoint;
+                c.Rows = null;
+                if (c.Count > 1)
+                {
+                    Mark(toks[pos - 2], WordStatus.Wrong, "a mark of cadency is a single charge; drawn as one");
+                    c.Count = 1;
+                }
+            }
             result.Charges.Add(c);
             lastCharge = c;
             lastObject = c;
@@ -1280,6 +1693,10 @@ namespace ValheimHeraldryMod.Heraldry
                 if (TryTinctureCore(out var fret, false, false)) t = MakeFretty(t, fret, fine: result.Field != null);
                 else Mark(ft, WordStatus.Wrong, "fretted with what? e.g. 'fretted or'");
             }
+            // "Azure semé of mullets or", "a fess gules billetty or": the tincture strewn with small charges
+            if (IsSemeStart() && !CurTok.AfterComma && t.Kind != TinctureKind.Proper && t.Kind != TinctureKind.Counterchanged &&
+                t.Kind != TinctureKind.Seme)
+                t = ParseSeme(t, fine: result.Field != null);
             return true;
         }
 

@@ -1,3 +1,34 @@
+## Unreleased
+### New
+- **Canton and quarter**: a square in dexter chief (`a canton argent`), or sinister (`a sinister canton`). It sits
+  below a chief and inside a bordure, can have lines (`a canton indented sable`), and can carry charges or an
+  ordinary of its own (`a canton argent charged with a cross gules`). Field charges make room for a canton.
+- **Inescutcheon**: a small heater shield at the centre (`an inescutcheon argent`), or one carrying whole arms of its
+  own in round brackets (`an inescutcheon of (Gules, three mullets argent)`), one level deep. "Escutcheon" and "of
+  pretence" are understood. Its arms count towards the complexity limit and are paid for in paint.
+- **Semé**: any tincture strewn with a small charge (`Azure, semé of mullets or`, `a fess gules semé of mullets or`),
+  including game items and your own pictures, and counterchanged on a divided field. Named forms: billetty, bezanty,
+  platy, crusilly and annuletty.
+- **Label and marks of cadency**: `a label of three points argent` (or five) across the chief, over everything; and
+  a small mark at the honour point with `for difference` (`a crescent argent for difference`).
+- The compendium pages cover the new terms.
+- **Saved arms as pictures**: the list under the blazon is gone (the box is taller now). **Load** opens a window with
+  your saved arms as small shields, guild arms first. Star the ones you use most to keep them at the top; the bin
+  asks "Sure?" before it deletes. Double-click (or pick and press Load) to put arms in the box, then Apply.
+  Hover a tile for the full name and blazon. A warning mark means some of its charge pictures aren't on this computer.
+- **Export**: *Export image* saves the arms as a PNG (in the object's own shape, a heater or a rectangle; transparent
+  around it) in `Documents\ValheimHeraldryMod\Exports`, as big as banners are drawn here. *Copy text* puts the blazon
+  on the clipboard. The console command `heraldry_export` does the same for whatever you're looking at.
+
+### Fixed
+- **Lined bordures** (engrailed, indented, wavy, embattled…) now run along the edge: teeth stay square to their side
+  and evenly spaced, each side gets a whole number of them so every corner turns cleanly, and embattled bordures
+  have proper battlements instead of slanted spokes. Round shields keep their look, without the seam on the left.
+
+### Changed
+- An ordinary placed on another (`on a chief a fess`) is now marked as not drawn there yet (it used to be drawn on
+  the field without a word). On a canton, quarter or inescutcheon it's drawn on it.
+
 ## Version 1.5.0
 ### New
 - **Editing lock** (server setting `LockEditing`, off by default): players can look at arms but not change them.

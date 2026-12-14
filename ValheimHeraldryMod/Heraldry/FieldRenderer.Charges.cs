@@ -55,6 +55,8 @@ namespace ValheimHeraldryMod.Heraldry
         private static bool Renderable(Charge c) => c.Tincture != null || !c.Drawable || c.ArtKey != null || c.PackName != null;
 
         private readonly List<Placed> fieldCharges = new List<Placed>();
+        /// <summary>Marks of cadency ("for difference"): drawn last, over everything.</summary>
+        private readonly List<Placed> cadency = new List<Placed>();
         private readonly Dictionary<Ordinary, List<Placed>> onCharges = new Dictionary<Ordinary, List<Placed>>();
 
         // Coarse grid for layout distances
@@ -73,69 +75,64 @@ namespace ValheimHeraldryMod.Heraldry
         private Rgba DrawCharges(List<Placed> list, Rgba beneath, int fieldRegion, float x, float y)
         {
             Rgba c = beneath;
-            foreach (var p in list)
+            foreach (var p in list) c = DrawOne(p, c, fieldRegion, x, y);
+            return c;
+        }
+
+        /// <summary>One placed charge over colour c (also each charge of a semé, 2026-12-14).</summary>
+        private Rgba DrawOne(Placed p, Rgba c, int fieldRegion, float x, float y)
+        {
+            float reach = p.R * (1.2f + ChargeShapes.RimWidth);
+            if (Math.Abs(x - p.X) > reach || Math.Abs(y - p.Y) > reach) return c;
+            float u = (x - p.X) / p.R, v = (y - p.Y) / p.R;
+            if (p.Fallback)
+                return ChargeShapes.Fallback(u, v) < 0 ? (ChargeShapes.FallbackMagenta(u, v) ? FallbackMagenta : FallbackBlack) : c;
+            float d;
+            if (p.Art != null)
             {
-                float reach = p.R * (1.2f + ChargeShapes.RimWidth);
-                if (Math.Abs(x - p.X) > reach || Math.Abs(y - p.Y) > reach) continue;
-                float u = (x - p.X) / p.R, v = (y - p.Y) / p.R;
-                if (p.Fallback)
-                {
-                    if (ChargeShapes.Fallback(u, v) < 0) c = ChargeShapes.FallbackMagenta(u, v) ? FallbackMagenta : FallbackBlack;
-                    continue;
-                }
-                float d;
-                if (p.Art != null)
-                {
-                    ChargeShapes.Orient(p.C, ref u, ref v);
-                    d = p.Art.Distance(u, v, p.C.Mask) * p.R;
-                }
-                else d = ChargeShapes.Distance(p.C, u, v) * p.R;
-                float rim = Math.Max(1.5f, ChargeShapes.RimWidth * p.R);
-                var style = p.C.Style;
-                if (d >= 0)
-                {
-                    if (style.Fimbriation != null && d < rim) c = Colour(style.Fimbriation, x, y);
-                    continue;
-                }
-                if (style.Voided && d < -rim)
-                {
-                    if (style.VoidTincture != null) c = Colour(style.VoidTincture, x, y);
-                    continue; // otherwise what's beneath shows through
-                }
-                if (p.Art == null)
-                {
-                    c = Tinct(p.C.Tincture, fieldRegion, x, y);
-                    if (p.C.Noun == "scroll") c = ScrollDetail(p, c, u, v, fieldRegion, x, y);
-                    continue;
-                }
-                bool proper = p.C.Tincture == null || p.C.Tincture.Kind == TinctureKind.Proper;
-                if (proper)
-                {
-                    // The art's own colours; a tongue or claws outside the colour image are naturally red
-                    c = p.C.Mask != MaskMode.Plain && Math.Max(p.Art.Armed(u, v), p.Art.Langued(u, v)) > p.Art.Body(u, v)
-                        ? Lexicon.Palette["gules"] : p.Art.Colour(u, v);
-                }
-                else c = Tinct(p.C.Tincture, fieldRegion, x, y); // silhouette in the tincture
-                if (style.Voided) continue;
-                // "armed and langued gules": the mask's claws and tongue in their own tincture
-                var mode = p.C.Mask;
-                if (p.C.Armed != null && mode == MaskMode.Normal)
-                {
-                    float arm = p.Art.Armed(u, v);
-                    if (arm > 0.01f) c = Mix(c, Colour(p.C.Armed, x, y), arm);
-                }
-                if (p.C.Langued != null && (mode == MaskMode.Normal || mode == MaskMode.Disarmed))
-                {
-                    float tongue = p.Art.Langued(u, v);
-                    if (tongue > 0.01f) c = Mix(c, Colour(p.C.Langued, x, y), tongue);
-                }
-                // Interior lines: sable on metals, argent on colours; proper art has its own detail
-                float ink = proper || mode == MaskMode.Plain ? 0 : p.Art.Lines(u, v);
-                if (ink > 0.01f)
-                {
-                    var line = Luma(c) < 110 ? Lexicon.Palette["argent"] : Lexicon.Palette["sable"];
-                    c = Mix(c, line, ink);
-                }
+                ChargeShapes.Orient(p.C, ref u, ref v);
+                d = p.Art.Distance(u, v, p.C.Mask) * p.R;
+            }
+            else d = ChargeShapes.Distance(p.C, u, v) * p.R;
+            float rim = Math.Max(1.5f, ChargeShapes.RimWidth * p.R);
+            var style = p.C.Style;
+            if (d >= 0)
+                return style.Fimbriation != null && d < rim ? Colour(style.Fimbriation, x, y) : c;
+            if (style.Voided && d < -rim)
+                return style.VoidTincture != null ? Colour(style.VoidTincture, x, y) : c; // otherwise what's beneath shows through
+            if (p.Art == null)
+            {
+                c = Tinct(p.C.Tincture, fieldRegion, x, y);
+                if (p.C.Noun == "scroll") c = ScrollDetail(p, c, u, v, fieldRegion, x, y);
+                return c;
+            }
+            bool proper = p.C.Tincture == null || p.C.Tincture.Kind == TinctureKind.Proper;
+            if (proper)
+            {
+                // The art's own colours; a tongue or claws outside the colour image are naturally red
+                c = p.C.Mask != MaskMode.Plain && Math.Max(p.Art.Armed(u, v), p.Art.Langued(u, v)) > p.Art.Body(u, v)
+                    ? Lexicon.Palette["gules"] : p.Art.Colour(u, v);
+            }
+            else c = Tinct(p.C.Tincture, fieldRegion, x, y); // silhouette in the tincture
+            if (style.Voided) return c;
+            // "armed and langued gules": the mask's claws and tongue in their own tincture
+            var mode = p.C.Mask;
+            if (p.C.Armed != null && mode == MaskMode.Normal)
+            {
+                float arm = p.Art.Armed(u, v);
+                if (arm > 0.01f) c = Mix(c, Colour(p.C.Armed, x, y), arm);
+            }
+            if (p.C.Langued != null && (mode == MaskMode.Normal || mode == MaskMode.Disarmed))
+            {
+                float tongue = p.Art.Langued(u, v);
+                if (tongue > 0.01f) c = Mix(c, Colour(p.C.Langued, x, y), tongue);
+            }
+            // Interior lines: sable on metals, argent on colours; proper art has its own detail
+            float ink = proper || mode == MaskMode.Plain ? 0 : p.Art.Lines(u, v);
+            if (ink > 0.01f)
+            {
+                var line = Luma(c) < 110 ? Lexicon.Palette["argent"] : Lexicon.Palette["sable"];
+                c = Mix(c, line, ink);
             }
             return c;
         }
@@ -194,7 +191,7 @@ namespace ValheimHeraldryMod.Heraldry
             {
                 if (!Cloth(x, y)) return true;
                 foreach (var o in blazon.Ordinaries)
-                    if (o.Tincture != null && !o.OverAll && (o.Kind == OrdinaryKind.Chief || o.Kind == OrdinaryKind.Bordure) &&
+                    if (o.Tincture != null && !o.OverAll && (o.Kind == OrdinaryKind.Chief || o.Kind == OrdinaryKind.Bordure || o.SitsOnTop) &&
                         InsideOrdinary(o, x, y, o.Style.Fimbriation != null ? OrdinaryFimbriation * unit : 0))
                         return true;
                 return false;
@@ -208,11 +205,25 @@ namespace ValheimHeraldryMod.Heraldry
 
             // Field charges: the "between" groups, explicit placements, then the rest share what's left
             float top = 0, bottom = fh;
+            // Charges make room for a canton as for a chief (2026-12-14); a quarter is too big for that, they shrink instead
+            foreach (var o in blazon.Ordinaries)
+                if (o.Kind == OrdinaryKind.Canton && !o.OverAll && o.Tincture != null)
+                {
+                    CantonBox(o, out _, out float cy0, out float side);
+                    top = Math.Max(top, cy0 + side);
+                }
             var plain = new List<Charge>();
             var pending = new List<Pending>();
             foreach (var c in blazon.Charges)
             {
                 if (!Renderable(c)) continue;
+                if (c.ForDifference)
+                {
+                    // A mark of cadency: small at the honour point, over everything (it takes no room from the others)
+                    var mark = AtPoint(Placement.HonourPoint, 1);
+                    Emit(mark, c, CadencySize * unit, cadency);
+                    continue;
+                }
                 float aspect = WideAspect(c);
                 if (aspect > 0)
                 {
@@ -649,6 +660,29 @@ namespace ValheimHeraldryMod.Heraldry
                 {
                     Pole(inside, (x, y) => true, out float px, out float py, out _);
                     g = Line(px, py, 0, 1, n, inside, null);
+                    break;
+                }
+                case OrdinaryKind.Canton:
+                case OrdinaryKind.Quarter:
+                {
+                    CantonBox(o, out float x0, out float y0, out float side);
+                    if (o.Sinister) x0 = w - x0 - side;
+                    g = RowsInBox(n <= 3 ? new[] { n } : DefaultRows(n), x0, y0, x0 + side, y0 + side, false);
+                    break;
+                }
+                case OrdinaryKind.Inescutcheon:
+                {
+                    // The upper, wider part of the little shield, as charges sit on a shield
+                    InescutcheonBox(out float x0, out float y0, out float iw, out float ih);
+                    g = RowsInBox(DefaultRows(n), x0 + iw * 0.08f, y0 + ih * 0.06f, x0 + iw * 0.92f, y0 + ih * 0.8f, false);
+                    break;
+                }
+                case OrdinaryKind.Label:
+                {
+                    // One on each point, or spread along the bar
+                    float span = LabelSpan * unit, ly = LabelTopY() + (LabelBar + LabelPoint * 0.5f) * unit;
+                    g = Group.Make(span / Math.Max(1, o.Points) * 0.3f);
+                    for (int i = 0; i < n; i++) g.Put(cxp - span * 0.5f + (i + 0.5f) * span / n, ly);
                     break;
                 }
                 default:

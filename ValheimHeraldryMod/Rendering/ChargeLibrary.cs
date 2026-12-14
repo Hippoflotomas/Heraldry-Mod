@@ -344,9 +344,7 @@ namespace ValheimHeraldryMod.Rendering
 
         private static IEnumerable<Charge> PackCharges(Blazon b)
         {
-            foreach (var c in b.Charges) if (c.PackName != null) yield return c;
-            foreach (var o in b.Ordinaries)
-                foreach (var c in o.Charges) if (c.PackName != null) yield return c;
+            foreach (var c in b.AllCharges()) if (c.PackName != null) yield return c; // semé and inescutcheon charges too
         }
 
         private void Missing(string fp, string name)

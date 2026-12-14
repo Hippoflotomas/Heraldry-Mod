@@ -17,6 +17,8 @@ namespace ValheimHeraldryMod.UI
         {
             public string name;
             public string blazon;
+            /// <summary>Starred in the Load window (2026-12-14); files from before then load as false.</summary>
+            public bool favourite;
         }
 
         [Serializable]
@@ -89,6 +91,13 @@ namespace ValheimHeraldryMod.UI
         public static void Remove(Entry e)
         {
             All.Remove(e);
+            Save();
+        }
+
+        public static void SetFavourite(Entry e, bool on)
+        {
+            if (e == null || e.favourite == on) return;
+            e.favourite = on;
             Save();
         }
 

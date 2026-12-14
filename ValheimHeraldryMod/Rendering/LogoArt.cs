@@ -39,7 +39,7 @@ namespace ValheimHeraldryMod.Rendering
         public static void EnsureFor(Blazon b)
         {
             if (b == null) return;
-            foreach (var c in b.Charges)
+            foreach (var c in b.AllCharges())
                 if (c.ArtKey != null && c.ArtKey.StartsWith("logo:", StringComparison.Ordinal) && !ChargeArtLibrary.Has(c.ArtKey))
                 {
                     Capture();

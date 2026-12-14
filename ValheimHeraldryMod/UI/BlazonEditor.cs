@@ -14,7 +14,8 @@ namespace ValheimHeraldryMod.UI
     /// <summary>
     ///     The blazon editing window (build order step 4).
     ///     Left: live preview in the banner's own shape. Right: text box with underlines, colour swatches and
-    ///     hover tooltips, a list of problems, Apply / Cancel, and the player's saved blazons.
+    ///     hover tooltips, a list of problems, Apply / Cancel, saving and loading (the Load window,
+    ///     BlazonEditor.Saved.cs) and exporting.
     ///     The text box's own text is invisible; an identical Text on top shows the words, and Unity's text
     ///     layout for that copy tells us where each word sits, so underlines and swatches line up exactly.
     /// </summary>
@@ -46,7 +47,6 @@ namespace ValheimHeraldryMod.UI
         private Text tooltip;
         private RawImage preview;
         private InputField saveName;
-        private RectTransform savedContent;
 
         private IBlazonTarget target;
         /// <summary>
@@ -61,9 +61,10 @@ namespace ValheimHeraldryMod.UI
         private const float BasicRowY = 96, BasicRowStep = 38, BasicRowH = 32;
         private const float ColLabel = 0, ColMain = 90, Col1 = 316, Col2 = 472, Col3 = 628;
         private const int DropdownFont = 14;
-        // Bottom of the window, from the bottom up: saved list, saved row, Apply/Cancel, problems; the blazon box
-        // takes everything above that (Hippo: buttons further down, text box as tall as possible).
-        private const float ScrollY = 606, ScrollH = 98, SavedRowY = 562, ButtonsY = 514;
+        // Bottom of the window, from the bottom up: export row, save/load row, Apply/Cancel, problems; the blazon box
+        // takes everything above that (Hippo: buttons further down, text box as tall as possible). The saved list
+        // moved to its own Load window (2026-12-14), which gave the box another 60 units.
+        private const float ExportRowY = 666, SaveRowY = 620, ButtonsY = 574;
         private const float ProblemsH = 70, ProblemsY = ButtonsY - 8 - ProblemsH;
         private const float AdvancedFieldY = 98, AdvancedFieldH = ProblemsY - 6 - AdvancedFieldY;
         private const float BasicFieldY = BasicRowY + 5 * BasicRowStep + 2, BasicFieldH = ProblemsY - 6 - BasicFieldY;
@@ -95,10 +96,6 @@ namespace ValheimHeraldryMod.UI
         private bool[] previewMask;
         private float renderAt = -1f;     // time to start the next preview render (debounce)
         private int unblockAfterFrame = -1; // release the game's input a frame after closing
-
-        private Entry pendingDelete;
-        private float pendingDeleteUntil;
-        private class Entry { public SavedBlazons.Entry Saved; public Text DeleteLabel; }
 
         private static Texture2D wavy, dashed, dotted;
         private static readonly Dictionary<string, Texture2D> furSwatches = new Dictionary<string, Texture2D>();
@@ -234,23 +231,8 @@ namespace ValheimHeraldryMod.UI
             AddButton("Cancel", RightX + 160, ButtonsY, 150, 40, Hide);
             status = Label("", RightX + 330, ButtonsY + 8, RightW - 330, 28, 15, Beige);
 
-            // ---- saved blazons ----
-            Label("Saved blazons", RightX, SavedRowY + 4, 300, 26, 18, Beige);
-            var nameGo = gui.CreateInputField(panel.transform, new Vector2(0, 1), new Vector2(0, 1), Vector2.zero,
-                InputField.ContentType.Standard, "name", 16, 380, 34);
-            Place(nameGo.GetComponent<RectTransform>(), RightX + 170, SavedRowY, 380, 34);
-            saveName = nameGo.GetComponent<InputField>();
-            saveName.characterLimit = 40;
-            AddButton("Save as", RightX + 560, SavedRowY - 2, 160, 38, SaveCurrent);
-
-            var scroll = gui.CreateScrollView(panel.transform, false, true, 8f, 4f, ColorBlock.defaultColorBlock,
-                new Color(0, 0, 0, 0.3f), RightW, ScrollH);
-            Place(scroll.GetComponent<RectTransform>(), RightX, ScrollY, RightW, ScrollH);
-            savedContent = scroll.transform.Find("Scroll View/Viewport/Content") as RectTransform;
-            var vlg = savedContent.GetComponent<VerticalLayoutGroup>();
-            vlg.spacing = 3; vlg.childControlHeight = true; vlg.childControlWidth = true;
-            vlg.childForceExpandHeight = false; vlg.childForceExpandWidth = true;
-            vlg.padding = new RectOffset(6, 6, 4, 4);
+            // ---- save, load, export ----
+            BuildSaveAndExport();
 
             BuildBasic();
             BuildCostPanel();
@@ -305,7 +287,7 @@ namespace ValheimHeraldryMod.UI
             SetMode(HeraldryConfig.LastEditorMode != "advanced", false);
             if (basicMode && input.text.Trim().Length == 0 && !viewOnly) input.text = basic.Build(); // start from the default arms
             saveName.text = "";
-            RefreshSaved();
+            CloseSaved();
             status.text = target.Blocked ?? "";
             ShowReadOnly();
             panel.SetActive(true);
@@ -343,6 +325,7 @@ namespace ValheimHeraldryMod.UI
         private void Hide()
         {
             if (panel == null || !panel.activeSelf) return;
+            CloseSaved();
             panel.SetActive(false);
             choiceList.SetActive(false);
             tooltip.transform.parent.gameObject.SetActive(false);
@@ -685,6 +668,12 @@ namespace ValheimHeraldryMod.UI
             if (panel == null || !panel.activeSelf) return;
 
             if (target == null || !target.IsAlive) { Hide(); return; } // destroyed while editing
+            if (SavedOpen)
+            {
+                if (previewJob != null && previewJob.IsCompleted) FinishPreview();
+                UpdateSaved(); // the Load window has the keys and the mouse
+                return;
+            }
             if (ZInput.GetKeyDown(KeyCode.Escape, false))
             {
                 if (choiceList.activeSelf) choiceList.SetActive(false); // Escape closes the list first
@@ -701,12 +690,6 @@ namespace ValheimHeraldryMod.UI
             if (previewJob != null && previewJob.IsCompleted) FinishPreview();
 
             UpdateTooltip();
-
-            if (pendingDelete != null && Time.unscaledTime > pendingDeleteUntil)
-            {
-                pendingDelete.DeleteLabel.text = "Delete";
-                pendingDelete = null;
-            }
         }
 
         private void OnTextChanged()
@@ -803,7 +786,7 @@ namespace ValheimHeraldryMod.UI
             }
             else
             {
-                Rgba c = t.Kind == TinctureKind.Hex || t.Kind == TinctureKind.Tartan || t.Kind == TinctureKind.Fretty ? t.Hex
+                Rgba c = t.Kind == TinctureKind.Hex || t.Kind == TinctureKind.Tartan || t.Kind == TinctureKind.Fretty || t.Kind == TinctureKind.Seme ? t.Hex
                     : Lexicon.Palette.TryGetValue(t.Name, out var p) ? p : new Rgba(255, 0, 255);
                 img.color = new Color32(c.R, c.G, c.B, 255);
             }
@@ -917,7 +900,7 @@ namespace ValheimHeraldryMod.UI
         {
             knownCharges.Clear();
             var b = BlazonParser.Parse(stored ?? "");
-            foreach (var c in b.Charges.Concat(b.Ordinaries.SelectMany(o => o.Charges)))
+            foreach (var c in b.AllCharges()) // semé and inescutcheon charges too
                 if (c.Hash != null && c.PackName != null && !knownCharges.ContainsKey(c.PackName))
                     knownCharges[c.PackName] = c.Hash;
             input.text = BlazonText.Visible(stored ?? "");
@@ -932,7 +915,7 @@ namespace ValheimHeraldryMod.UI
             string visible = (input.text ?? "").Trim();
             if (visible.IndexOf('[') < 0) return visible;
             var b = BlazonParser.Parse(visible);
-            var charges = b.Charges.Concat(b.Ordinaries.SelectMany(o => o.Charges)).Where(c => c.PackIndex >= 0).ToList();
+            var charges = b.AllCharges().Where(c => c.PackIndex >= 0).ToList(); // semé and inescutcheon charges too
             if (charges.Count == 0) return visible;
             var hashes = new string[charges.Max(c => c.PackIndex) + 1];
             for (int i = 0; i < hashes.Length; i++) hashes[i] = "";
@@ -973,91 +956,6 @@ namespace ValheimHeraldryMod.UI
             }
             previewTexture.SetPixels32(dst);
             previewTexture.Apply(false);
-        }
-
-        // ================================================================== saved blazons
-
-        private void SaveCurrent()
-        {
-            string blazon = StoredText();
-            if (blazon.Length == 0) { status.text = "Nothing to save."; return; }
-            string name = (saveName.text ?? "").Trim();
-            if (name.Length == 0) name = SavedBlazons.SuggestName(BlazonText.Visible(blazon));
-            bool replaced = SavedBlazons.Put(name, blazon);
-            status.text = replaced ? $"Updated '{name}'." : $"Saved '{name}'.";
-            saveName.text = "";
-            RefreshSaved();
-        }
-
-        private void RefreshSaved()
-        {
-            foreach (Transform child in savedContent) Destroy(child.gameObject);
-            pendingDelete = null;
-            var gui = GUIManager.Instance;
-
-            // Arms another mod suggests (a guild's, through the API), above the player's own saved ones
-            foreach (var kv in Api.ApiRegistry.SuggestedArms())
-            {
-                string label = kv.Key, arms = kv.Value;
-                var suggested = gui.CreateButton($"<color=#ffcc40>{label}</color>   <color=#a0a0a0>{Shorten(BlazonText.Visible(arms), 60)}</color>",
-                    savedContent, Vector2.zero, Vector2.zero, Vector2.zero);
-                var text = suggested.GetComponentInChildren<Text>();
-                text.supportRichText = true;
-                text.alignment = TextAnchor.MiddleLeft;
-                text.fontSize = 15;
-                suggested.AddComponent<LayoutElement>().preferredHeight = 30;
-                suggested.GetComponent<Button>().onClick.AddListener(() =>
-                {
-                    if (readOnly) { status.text = Locked; return; }
-                    if (basicMode) SetMode(false, true);
-                    Load(arms);
-                    status.text = $"Loaded '{label}'. Apply to paint it.";
-                });
-            }
-
-            foreach (var saved in SavedBlazons.All)
-            {
-                var row = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
-                row.transform.SetParent(savedContent, false);
-                row.GetComponent<LayoutElement>().preferredHeight = 30;
-                var hlg = row.GetComponent<HorizontalLayoutGroup>();
-                hlg.spacing = 6; hlg.childControlWidth = true; hlg.childControlHeight = true;
-                hlg.childForceExpandWidth = false; hlg.childForceExpandHeight = true;
-
-                var s = saved;
-                var load = gui.CreateButton($"{saved.name}   <color=#a0a0a0>{Shorten(BlazonText.Visible(saved.blazon), 60)}</color>", row.transform,
-                    Vector2.zero, Vector2.zero, Vector2.zero);
-                load.GetComponentInChildren<Text>().supportRichText = true;
-                load.GetComponentInChildren<Text>().alignment = TextAnchor.MiddleLeft;
-                load.GetComponentInChildren<Text>().fontSize = 15;
-                load.AddComponent<LayoutElement>().flexibleWidth = 1;
-                load.GetComponent<Button>().onClick.AddListener(() =>
-                {
-                    if (readOnly) { status.text = Locked; return; }
-                    if (basicMode) SetMode(false, true); // saved arms go to the text box; basic can't show them
-                    Load(s.blazon); // loads into the box; Apply still needed
-                    status.text = $"Loaded '{s.name}'. Apply to paint it.";
-                });
-
-                var del = gui.CreateButton("Delete", row.transform, Vector2.zero, Vector2.zero, Vector2.zero);
-                del.AddComponent<LayoutElement>().preferredWidth = 90;
-                var entry = new Entry { Saved = saved, DeleteLabel = del.GetComponentInChildren<Text>() };
-                entry.DeleteLabel.fontSize = 14;
-                del.GetComponent<Button>().onClick.AddListener(() =>
-                {
-                    if (pendingDelete == entry)
-                    {
-                        SavedBlazons.Remove(entry.Saved);
-                        status.text = $"Deleted '{entry.Saved.name}'.";
-                        RefreshSaved();
-                        return;
-                    }
-                    if (pendingDelete != null) pendingDelete.DeleteLabel.text = "Delete";
-                    pendingDelete = entry;
-                    pendingDeleteUntil = Time.unscaledTime + 3f;
-                    entry.DeleteLabel.text = "Sure?";
-                });
-            }
         }
 
         private static string Shorten(string s, int max) => s.Length <= max ? s : s.Substring(0, max - 1) + "…";

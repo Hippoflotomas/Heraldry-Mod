@@ -29,6 +29,7 @@ namespace ValheimHeraldryMod.Rendering
             cm.AddConsoleCommand(new UnblacklistCommand());
             cm.AddConsoleCommand(new BlacklistedCommand());
             cm.AddConsoleCommand(new ReloadCommand());
+            cm.AddConsoleCommand(new ExportCommand());
         }
 
         internal static void Print(string text) => global::Console.instance?.Print("[Heraldry] " + text);
@@ -55,7 +56,7 @@ namespace ValheimHeraldryMod.Rendering
             foreach (var text in LookedAtAll(out what).Select(kv => kv.Value))
             {
                 var b = BlazonParser.Parse(text);
-                foreach (var c in b.Charges.Concat(b.Ordinaries.SelectMany(o => o.Charges)))
+                foreach (var c in b.AllCharges()) // semé and inescutcheon charges too
                     if (c.Hash != null && here.All(t => t.Fingerprint != c.Hash))
                         here.Add(new Target { Fingerprint = c.Hash, Name = c.PackName });
             }
@@ -290,7 +291,7 @@ namespace ValheimHeraldryMod.Rendering
                 {
                     Print($"{what}{(several ? ", pattern " + kv.Key : "")}: {TextArt.ForDisplay(BlazonText.Visible(kv.Value))}");
                     var b = BlazonParser.Parse(kv.Value);
-                    charges.AddRange(b.Charges.Concat(b.Ordinaries.SelectMany(o => o.Charges)).Where(c => c.PackName != null));
+                    charges.AddRange(b.AllCharges().Where(c => c.PackName != null));
                 }
                 if (charges.Count == 0) { Print("No picture charges."); return; }
                 foreach (var c in charges)
@@ -367,6 +368,55 @@ namespace ValheimHeraldryMod.Rendering
                 Print($"Your charges reloaded from {ChargeLibrary.OwnFolder}.");
                 if (ZNet.instance != null && ZNet.instance.LocalPlayerIsAdminOrHost())
                     ChargeSync.Admin(ChargeSync.OpReload, "", "");
+            }
+        }
+
+        private class ExportCommand : ConsoleCommand
+        {
+            public override string Name => "heraldry_export";
+            public override string Help =>
+                "Heraldry: save the arms of what you're looking at (or your shield) as a PNG: heraldry_export [own|heater|rect], or 'heraldry_export text' to copy the blazon.";
+
+            public override void Run(string[] args)
+            {
+                string arg = args.Length > 0 ? args[0].Trim().ToLowerInvariant() : "";
+                var all = LookedAtAll(out string what);
+                if (all.Count == 0) { Print($"No arms to export (looking at {what}). Look at a banner, shield or player, or carry a painted shield."); return; }
+
+                if (arg == "text" || arg == "copy")
+                {
+                    UI.ArmsExport.CopyText(all[0].Value);
+                    Print($"Copied the blazon of {what}" + (all.Count > 1 ? $" (pattern {all[0].Key})" : "") + " to the clipboard.");
+                    return;
+                }
+
+                var kind = arg == "heater" ? UI.ArmsExport.ShapeKind.Heater
+                    : arg == "rect" || arg == "rectangle" ? UI.ArmsExport.ShapeKind.Rectangle
+                    : UI.ArmsExport.ShapeKind.Own;
+                if (arg.Length > 0 && arg != "own" && arg != "heater" && arg != "rect" && arg != "rectangle")
+                {
+                    Print("Shapes: own, heater, rect. Or 'text' to copy the blazon.");
+                    return;
+                }
+
+                // A banner has a shape of its own; anything else (shields, players, the table) exports as a heater
+                UI.ArmsExport.Shape shape = null;
+                var banner = Player.m_localPlayer?.GetHoverObject()?.GetComponentInParent<Banners.HeraldicBanner>();
+                if (banner != null)
+                    shape = new UI.ArmsExport.Shape
+                    {
+                        Aspect = banner.m_widthOverHeight, UV = banner.m_outlineUV, Triangles = banner.m_outlineTriangles,
+                        HiddenTop = banner.m_hiddenTop, Arrangement = banner.Arrangement,
+                    };
+                else if (kind == UI.ArmsExport.ShapeKind.Rectangle)
+                    shape = new UI.ArmsExport.Shape(); // a heater's proportions, square corners
+
+                foreach (var kv in all)
+                {
+                    string label = all.Count > 1 ? $"pattern {kv.Key} of {what}" : what;
+                    UI.ArmsExport.ExportImage(kv.Value, null, kind, shape, (path, error) =>
+                        Print(path != null ? $"Saved {label} to {path}" : $"Couldn't export {label}: {error}."));
+                }
             }
         }
     }
