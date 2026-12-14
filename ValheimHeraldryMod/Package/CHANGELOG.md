@@ -1,4 +1,4 @@
-## Unreleased
+## Version 1.6.0
 ### New
 - **Canton and quarter**: a square in dexter chief (`a canton argent`), or sinister (`a sinister canton`). It sits
   below a chief and inside a bordure, can have lines (`a canton indented sable`), and can carry charges or an
@@ -11,7 +11,6 @@
   platy, crusilly and annuletty.
 - **Label and marks of cadency**: `a label of three points argent` (or five) across the chief, over everything; and
   a small mark at the honour point with `for difference` (`a crescent argent for difference`).
-- The compendium pages cover the new terms.
 - **Saved arms as pictures**: the list under the blazon is gone (the box is taller now). **Load** opens a window with
   your saved arms as small shields, guild arms first. Star the ones you use most to keep them at the top; the bin
   asks "Sure?" before it deletes. Double-click (or pick and press Load) to put arms in the box, then Apply.
@@ -19,6 +18,7 @@
 - **Export**: *Export image* saves the arms as a PNG (in the object's own shape, a heater or a rectangle; transparent
   around it) in `Documents\ValheimHeraldryMod\Exports`, as big as banners are drawn here. *Copy text* puts the blazon
   on the clipboard. The console command `heraldry_export` does the same for whatever you're looking at.
+- The compendium pages cover the new terms, saving, loading and exporting.
 
 ### Fixed
 - **Lined bordures** (engrailed, indented, wavy, embattled…) now run along the edge: teeth stay square to their side
