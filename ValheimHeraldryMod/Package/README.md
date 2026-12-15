@@ -150,8 +150,11 @@ After the first run you have the folder **Documents\ValheimHeraldryMod\Charges**
 themselves:
 - On joining, and whenever arms with a picture you don't have come into view, you're told so. Until then
   the charge shows as a magenta and black placeholder roundel.
-- `heraldry_pending` lists the pictures you're missing, and `heraldry_get <name>` (or `heraldry_get all`)
-  downloads them.
+- The **Heraldry** page of the radial menu (controller or keyboard) works on what you're looking at:
+  **Get** its pictures, **Get all** that are waiting, **Block** or **Unblock** a picture, and **Save arms** to your
+  saved list. With several pictures on one thing, it lists them by name.
+- In the console: `heraldry_pending` lists the pictures you're missing, and `heraldry_get <name>` (or
+  `heraldry_get all`) downloads them.
 - `AutoGetServerCharges = true` downloads the server's own pictures (in its **ServerCharges** folder)
   without asking. Pictures from other players always need `heraldry_get`.
 

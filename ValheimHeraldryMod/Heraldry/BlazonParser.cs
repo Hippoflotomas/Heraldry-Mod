@@ -952,7 +952,7 @@ namespace ValheimHeraldryMod.Heraldry
             c.Hash = hash;
             c.ArtKey = hash != null ? ChargeBundle.ArtKey(hash) : null;
             if (hash != null && packs != null && !packs.Has(hash))
-                Mark(tok, WordStatus.NotDrawnYet, $"you haven't got this [{name}] picture yet: 'heraldry_pending' in the console (F5) lists what's waiting");
+                Mark(tok, WordStatus.NotDrawnYet, $"you haven't got this [{name}] picture yet: the radial menu's Heraldry page fetches it ('heraldry_get' in the console, F5)");
             if (hash != null && index < tail.Length && tail[index].Length > 0) return c;
             if (c.ArtKey == null)
             {

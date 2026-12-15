@@ -1,3 +1,16 @@
+## Version 1.7.0
+### New
+- **Heraldry in the radial menu**: a ninth entry on the radial menu's main ring, for controller and keyboard players
+  alike. On whatever you're looking at (or your own shield): **Get** its charge pictures, **Get all (N)** that are
+  waiting, **Block** or **Unblock** a picture, and **Save arms** to your saved list. Entries that can't be used are
+  greyed, with the reason shown. With several pictures on one thing, a further page lists them by name, "All" first.
+- The "pictures you haven't got" messages now point to the radial menu (the console commands still work).
+
+### Changed
+- A hex colour inside a tartan threadcount (`#2a6041`) is now marked as an error rather than "not supported yet":
+  threadcounts take colour codes only (R, DB, LG ...), to keep blazons short. The stripe was never drawn, so existing
+  arms look the same.
+
 ## Version 1.6.0
 ### New
 - **Canton and quarter**: a square in dexter chief (`a canton argent`), or sinister (`a sinister canton`). It sits

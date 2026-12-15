@@ -168,7 +168,7 @@ namespace ValheimHeraldryMod.Rendering
             lastEncounterReminder = Time.time;
             string names = string.Join(", ", encountered.Take(4).Select(n => "[" + n + "]")) + (encountered.Count > 4 ? ", ..." : "");
             encountered.Clear();
-            Tell($"Arms here use charge pictures you haven't got: {names}. Type 'heraldry_pending' in the console (F5) to see them, 'heraldry_get all' to fetch them.");
+            Tell($"Arms here use charge pictures you haven't got: {names}. Open the radial menu, Heraldry, to fetch them (or 'heraldry_get' in the console, F5).");
         }
 
         // ================================================================== client: receiving
@@ -221,7 +221,7 @@ namespace ValheimHeraldryMod.Rendering
             }
             long size = missing.Sum(w => w.Size);
             ShowCentre($"This server has {missing.Count} charge picture(s) you haven't got ({Mb(size)}).\n" +
-                       "Type 'heraldry_pending' in the console (F5) to see them, 'heraldry_get all' to fetch them.");
+                       "Open the radial menu, Heraldry, Get all to fetch them (or 'heraldry_get all' in the console, F5).");
         }
 
         private static void ReceiveCharge(string fp, byte[] bytes)

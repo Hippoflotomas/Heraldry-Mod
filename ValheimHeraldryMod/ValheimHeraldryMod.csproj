@@ -92,6 +92,25 @@
     <EmbeddedResource Include="Art\UI\Star.png" Condition="Exists('Art\UI\Star.png')">
       <LogicalName>ValheimHeraldryMod.UI.Star.png</LogicalName>
     </EmbeddedResource>
+    <!-- The radial menu's Heraldry page (UI/HeraldryRadial.cs): white icons on transparent, same rules. -->
+    <EmbeddedResource Include="Art\UI\RadialHeraldry.png" Condition="Exists('Art\UI\RadialHeraldry.png')">
+      <LogicalName>ValheimHeraldryMod.UI.RadialHeraldry.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Art\UI\RadialGet.png" Condition="Exists('Art\UI\RadialGet.png')">
+      <LogicalName>ValheimHeraldryMod.UI.RadialGet.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Art\UI\RadialGetAll.png" Condition="Exists('Art\UI\RadialGetAll.png')">
+      <LogicalName>ValheimHeraldryMod.UI.RadialGetAll.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Art\UI\RadialBlock.png" Condition="Exists('Art\UI\RadialBlock.png')">
+      <LogicalName>ValheimHeraldryMod.UI.RadialBlock.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Art\UI\RadialUnblock.png" Condition="Exists('Art\UI\RadialUnblock.png')">
+      <LogicalName>ValheimHeraldryMod.UI.RadialUnblock.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Art\UI\RadialSave.png" Condition="Exists('Art\UI\RadialSave.png')">
+      <LogicalName>ValheimHeraldryMod.UI.RadialSave.png</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="Art\Banner Bump Map.png">
       <LogicalName>ValheimHeraldryMod.ClothNormal.png</LogicalName>
     </EmbeddedResource>

@@ -7,9 +7,12 @@ using ValheimHeraldryMod.Heraldry;
 namespace ValheimHeraldryMod.UI
 {
     /// <summary>
-    ///     The small icons on the Load window's tiles (2026-12-14). Hippo draws the bin and the star: put them at
-    ///     <c>Art/UI/Bin.png</c> and <c>Art/UI/Star.png</c> (square, 64x64, transparent background; the csproj embeds
-    ///     them when they exist). Until then these are drawn here. The guild-arms marker is the mod's own icon in gold,
+    ///     The small icons on the Load window's tiles (2026-12-14) and the radial menu's Heraldry page (2026-12-15).
+    ///     Hippo draws them: put them in <c>Art/UI/</c> as square PNGs with a transparent background (64x64 is plenty;
+    ///     the csproj embeds whichever exist): <c>Bin.png</c>, <c>Star.png</c>, and for the radial <c>RadialHeraldry.png</c>,
+    ///     <c>RadialGet.png</c>, <c>RadialGetAll.png</c>, <c>RadialBlock.png</c>, <c>RadialUnblock.png</c>,
+    ///     <c>RadialSave.png</c> (white on transparent, like the game's own radial icons). Until then these are drawn
+    ///     here; the Heraldry entry falls back to the mod's icon. The guild-arms marker is the mod's own icon in gold,
     ///     and the missing-charge mark is always drawn here.
     /// </summary>
     internal static class UiIcons
@@ -17,15 +20,40 @@ namespace ValheimHeraldryMod.UI
         private const int Size = 64;
         private static Sprite bin, star, guild, warning;
 
-        public static Sprite Bin => bin != null ? bin : bin = FromResource("UI.Bin.png") ?? Make(DrawBin);
-        public static Sprite Star => star != null ? star : star = FromResource("UI.Star.png") ?? Make(DrawStar);
-        public static Sprite Guild => guild != null ? guild : guild = GoldModIcon() ?? Make(DrawStar);
-        public static Sprite Warning => warning != null ? warning : warning = Make(DrawWarning);
+        public static Sprite Bin => bin != null ? bin : bin = ToSprite(FromResource("UI.Bin.png") ?? Make(DrawBin), "Bin");
+        public static Sprite Star => star != null ? star : star = ToSprite(FromResource("UI.Star.png") ?? Make(DrawStar), "Star");
+        public static Sprite Guild => guild != null ? guild : guild = ToSprite(GoldModIcon() ?? Make(DrawStar), "Guild");
+        public static Sprite Warning => warning != null ? warning : warning = ToSprite(Make(DrawWarning), "Warning");
+
+        // ------------------------------------------------------------------ the radial menu's Heraldry page
+
+        public enum RadialIcon { Heraldry, Get, GetAll, Block, Unblock, Save }
+
+        private static readonly System.Collections.Generic.Dictionary<RadialIcon, Sprite[]> radial = new System.Collections.Generic.Dictionary<RadialIcon, Sprite[]>();
+
+        /// <summary>A radial icon; <paramref name="enabled"/> false = a faded grey copy (the radial recolours icons, so it's baked in).</summary>
+        public static Sprite Radial(RadialIcon which, bool enabled = true)
+        {
+            if (!radial.TryGetValue(which, out var pair) || pair[0] == null)
+            {
+                var px = FromResource($"UI.Radial{which}.png") ?? (which == RadialIcon.Heraldry ? Shrink(FromResource("ModIcon.png"), 0.68f) : null) ?? Make(DrawRadial(which));
+                var dim = new Color32[px.Length];
+                for (int i = 0; i < px.Length; i++)
+                {
+                    var c = px[i];
+                    byte g = (byte)((c.r * 30 + c.g * 59 + c.b * 11) / 100 * 0.7f);
+                    dim[i] = new Color32(g, g, g, (byte)(c.a * 0.35f));
+                }
+                pair = new[] { ToSprite(px, "Radial" + which), ToSprite(dim, "Radial" + which + "Off") };
+                radial[which] = pair;
+            }
+            return pair[enabled ? 0 : 1];
+        }
 
         // ------------------------------------------------------------------ from the dll
 
         /// <summary>An embedded PNG (logical name ending in <paramref name="suffix"/>) scaled to 64x64; null if absent.</summary>
-        private static Sprite FromResource(string suffix, Func<Color32, Color32> recolour = null)
+        private static Color32[] FromResource(string suffix, Func<Color32, Color32> recolour = null)
         {
             try
             {
@@ -43,7 +71,7 @@ namespace ValheimHeraldryMod.UI
                 var px = BoxFilter(src, w, h, Size);
                 if (recolour != null)
                     for (int i = 0; i < px.Length; i++) px[i] = recolour(px[i]);
-                return ToSprite(px, suffix);
+                return px;
             }
             catch (Exception ex)
             {
@@ -53,12 +81,40 @@ namespace ValheimHeraldryMod.UI
         }
 
         /// <summary>The mod's icon in gold: its brightness on a gold ramp, its own transparency kept.</summary>
-        private static Sprite GoldModIcon() => FromResource("ModIcon.png", c =>
+        private static Color32[] GoldModIcon() => FromResource("ModIcon.png", c =>
         {
             float l = (0.3f * c.r + 0.59f * c.g + 0.11f * c.b) / 255f;
             l = 0.35f + 0.65f * l; // keep dark parts gold, not black
             return new Color32((byte)(255 * l), (byte)(200 * l), (byte)(70 * l), c.a);
         });
+
+        /// <summary>
+        ///     The picture scaled down to <paramref name="fill"/> of the square, centred, with clear space round it (the
+        ///     mod icon fills its square edge to edge; the radial's own icons leave a margin. Hippo, 2026-12-15: too big).
+        /// </summary>
+        private static Color32[] Shrink(Color32[] px, float fill)
+        {
+            if (px == null) return null;
+            int inner = Mathf.Clamp(Mathf.RoundToInt(Size * fill), 1, Size), off = (Size - inner) / 2;
+            var dst = new Color32[Size * Size];
+            for (int y = 0; y < inner; y++)
+            for (int x = 0; x < inner; x++)
+            {
+                // Box filter from the full square (premultiplied)
+                int x0 = x * Size / inner, x1 = Math.Max(x0 + 1, (x + 1) * Size / inner);
+                int y0 = y * Size / inner, y1 = Math.Max(y0 + 1, (y + 1) * Size / inner);
+                float r = 0, g = 0, b = 0, a = 0; int n = 0;
+                for (int sy = y0; sy < y1; sy++)
+                for (int sx = x0; sx < x1; sx++)
+                {
+                    var c = px[sy * Size + sx];
+                    float ca = c.a / 255f;
+                    r += c.r * ca; g += c.g * ca; b += c.b * ca; a += ca; n++;
+                }
+                dst[(y + off) * Size + x + off] = a > 0 ? new Color32((byte)(r / a), (byte)(g / a), (byte)(b / a), (byte)(a / n * 255f)) : new Color32(0, 0, 0, 0);
+            }
+            return dst;
+        }
 
         /// <summary>Box filter to size x size (premultiplied), flipped to rows bottom to top for a Texture2D.</summary>
         private static Color32[] BoxFilter(Rgba[] src, int w, int h, int size)
@@ -101,7 +157,7 @@ namespace ValheimHeraldryMod.UI
         ///     Draws with 4x4 supersampling: <paramref name="paint"/> gets a point in 0..1 (y down) and returns its colour
         ///     (alpha 0 = nothing there).
         /// </summary>
-        private static Sprite Make(Func<float, float, Color> paint)
+        private static Color32[] Make(Func<float, float, Color> paint)
         {
             var px = new Color32[Size * Size];
             for (int y = 0; y < Size; y++)
@@ -116,7 +172,7 @@ namespace ValheimHeraldryMod.UI
                 }
                 px[(Size - 1 - y) * Size + x] = a > 0 ? (Color32)new Color(r / a, g / a, b / a, a / 16f) : new Color32(0, 0, 0, 0);
             }
-            return ToSprite(px, paint.Method.Name);
+            return px;
         }
 
         private static readonly Color Clear = new Color(0, 0, 0, 0);
@@ -189,6 +245,75 @@ namespace ValheimHeraldryMod.UI
             bool bar = Mathf.Abs(u - 0.5f) < 0.055f && v > 0.34f && v < 0.66f;
             bool dot = (u - 0.5f) * (u - 0.5f) + (v - 0.77f) * (v - 0.77f) < 0.06f * 0.06f;
             return bar || dot ? Outline : new Color(1f, 0.80f, 0.20f, 1f);
+        }
+
+        // ------------------------------------------------------------------ radial stand-ins: white with a dark rim
+
+        private static readonly Color White = new Color(0.95f, 0.93f, 0.88f, 1f);
+
+        private static Func<float, float, Color> DrawRadial(RadialIcon which)
+        {
+            Func<float, float, float, bool> shape;
+            switch (which)
+            {
+                case RadialIcon.Get: shape = (u, v, m) => Arrow(u, v, m, 0.5f, 1f) || Tray(u, v, m); break;
+                case RadialIcon.GetAll: shape = (u, v, m) => Arrow(u, v, m, 0.32f, 0.72f) || Arrow(u, v, m, 0.68f, 0.72f) || Tray(u, v, m); break;
+                case RadialIcon.Block: shape = (u, v, m) => Ring(u, v, m) || Slash(u, v, m); break;
+                case RadialIcon.Unblock: shape = Eye; break;
+                case RadialIcon.Save: shape = ShieldPlus; break;
+                default: shape = (u, v, m) => Ring(u, v, m); break;
+            }
+            return (u, v) => shape(u, v, 0f) ? White : shape(u, v, 0.045f) ? Outline : Clear;
+        }
+
+        /// <summary>A downward arrow centred at <paramref name="cx"/>, <paramref name="k"/> = size.</summary>
+        private static bool Arrow(float u, float v, float m, float cx, float k)
+        {
+            float x = (u - cx) / k, y = (v - 0.12f) / k, mm = m / k;
+            if (Mathf.Abs(x) <= 0.08f + mm && y >= -mm && y <= 0.42f) return true; // shaft
+            float t = y - 0.36f; // head: 0.36..0.66, half-width 0.26 -> 0
+            return t >= -mm && t <= 0.30f + mm && Mathf.Abs(x) <= 0.26f * (1f - t / 0.30f) + mm * 1.6f;
+        }
+
+        private static bool Tray(float u, float v, float m) => v >= 0.80f - m && v <= 0.89f + m && u >= 0.14f - m && u <= 0.86f + m;
+
+        private static bool Ring(float u, float v, float m)
+        {
+            float r = Mathf.Sqrt((u - 0.5f) * (u - 0.5f) + (v - 0.5f) * (v - 0.5f));
+            return r >= 0.27f - m && r <= 0.38f + m;
+        }
+
+        private static bool Slash(float u, float v, float m)
+        {
+            float r = Mathf.Sqrt((u - 0.5f) * (u - 0.5f) + (v - 0.5f) * (v - 0.5f));
+            float d = Mathf.Abs((u - 0.5f) - (v - 0.5f)) / 1.4142f; // distance from the line top-left to bottom-right
+            return d <= 0.055f + m && r <= 0.30f + m;
+        }
+
+        /// <summary>An open eye: the outline of a lens and a round pupil.</summary>
+        private static bool Eye(float u, float v, float m)
+        {
+            float LensOut(float uu, float vv, float grow)
+            {
+                // Inside both circles (centres above and below the middle), radius 0.5
+                float a = Mathf.Sqrt((uu - 0.5f) * (uu - 0.5f) + (vv - 0.22f) * (vv - 0.22f));
+                float b = Mathf.Sqrt((uu - 0.5f) * (uu - 0.5f) + (vv - 0.78f) * (vv - 0.78f));
+                return Mathf.Max(a, b) - (0.5f + grow);
+            }
+            bool outer = LensOut(u, v, m) <= 0f;
+            bool inner = LensOut(u, v, -0.075f - m) <= 0f;
+            float p = Mathf.Sqrt((u - 0.5f) * (u - 0.5f) + (v - 0.5f) * (v - 0.5f));
+            return (outer && !inner) || p <= 0.12f + m;
+        }
+
+        /// <summary>A heater shield with a plus cut out of it.</summary>
+        private static bool ShieldPlus(float u, float v, float m)
+        {
+            bool inShield = FieldRenderer.InHeater(u, v, 0.18f - m, 0.10f - m, 0.64f + 2 * m, 0.80f + 2 * m);
+            if (!inShield) return false;
+            if (m > 0f) return true;
+            bool plus = (Mathf.Abs(u - 0.5f) <= 0.06f && Mathf.Abs(v - 0.44f) <= 0.20f) || (Mathf.Abs(v - 0.44f) <= 0.06f && Mathf.Abs(u - 0.5f) <= 0.20f);
+            return !plus;
         }
     }
 }

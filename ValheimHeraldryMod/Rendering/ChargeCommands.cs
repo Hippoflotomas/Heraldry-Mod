@@ -52,14 +52,7 @@ namespace ValheimHeraldryMod.Rendering
         {
             var lib = ChargeLibrary.Instance;
             var result = new List<Target>();
-            var here = new List<Target>();
-            foreach (var text in LookedAtAll(out what).Select(kv => kv.Value))
-            {
-                var b = BlazonParser.Parse(text);
-                foreach (var c in b.AllCharges()) // semé and inescutcheon charges too
-                    if (c.Hash != null && here.All(t => t.Fingerprint != c.Hash))
-                        here.Add(new Target { Fingerprint = c.Hash, Name = c.PackName });
-            }
+            var here = ChargeActions.ChargesOf(LookedAtAll(out what).Select(kv => kv.Value)); // semé and inescutcheon charges too
             if (string.IsNullOrWhiteSpace(arg)) return here;
 
             string q = ChargeIndex.Fold(arg).Trim('[', ']');
@@ -176,22 +169,11 @@ namespace ValheimHeraldryMod.Rendering
 
             public override void Run(string[] args)
             {
-                var lib = ChargeLibrary.Instance;
                 string arg = string.Join(" ", args).Trim();
-                List<string> fps;
-                if (arg.ToLowerInvariant() == "all") fps = lib.Pending.Where(p => !lib.Has(p.Fingerprint)).Select(p => p.Fingerprint).ToList();
-                else
-                {
-                    var targets = Targets(arg, out string what);
-                    if (!NeedTargets(targets, arg, what, "heraldry_get")) return;
-                    fps = targets.Where(t => !lib.Has(t.Fingerprint)).Select(t => t.Fingerprint).ToList();
-                    foreach (var t in targets.Where(t => lib.IsBlocked(t.Fingerprint)))
-                        Print($"[{t.Name}] is on your block list; 'heraldry_unblock {t.Name}' first.");
-                    fps = fps.Where(fp => !lib.IsBlocked(fp)).ToList();
-                }
-                if (fps.Count == 0) { Print("Nothing to fetch: you have them already (or nothing is waiting)."); return; }
-                int n = ChargeSync.Request(fps);
-                Print(n > 0 ? $"Asking for {n} charge picture(s)..." : "Already being fetched, or not in a game.");
+                if (arg.ToLowerInvariant() == "all") { Print(ChargeActions.GetAll()); return; }
+                var targets = Targets(arg, out string what);
+                if (!NeedTargets(targets, arg, what, "heraldry_get")) return;
+                Print(ChargeActions.Get(targets)); // blocked ones: 'heraldry_unblock <name>' first
             }
         }
 
@@ -207,7 +189,8 @@ namespace ValheimHeraldryMod.Rendering
                 if (waiting.Count == 0) { Print("No charge pictures waiting."); return; }
                 foreach (var w in waiting)
                     Print($"[{w.Name}] {w.Fingerprint}: {(w.FromServer ? "the server's" : "another player's")}, {Size(w.Size)}, {w.Status}");
-                Print("'heraldry_get <name>' fetches one, 'heraldry_get all' all of them; 'heraldry_block <name>' hides one for good.");
+                Print("'heraldry_get <name>' fetches one, 'heraldry_get all' all of them; 'heraldry_block <name>' hides one for good. " +
+                      "The Heraldry page of the radial menu does the same.");
             }
         }
 
@@ -238,11 +221,7 @@ namespace ValheimHeraldryMod.Rendering
                 string arg = string.Join(" ", args).Trim();
                 var targets = Targets(arg, out string what);
                 if (!NeedTargets(targets, arg, what, "heraldry_block")) return;
-                foreach (var t in targets)
-                {
-                    ChargeLibrary.Instance.Block(t.Fingerprint, t.Name);
-                    Print($"Blocked [{t.Name}] ({t.Fingerprint}): it shows as the placeholder roundel for you.");
-                }
+                Print(ChargeActions.Block(targets));
             }
         }
 

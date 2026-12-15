@@ -170,7 +170,7 @@ namespace ValheimHeraldryMod.Heraldry
             if (code.Length == 0)
             {
                 if (word.StartsWith("#"))
-                    Flag(note, WordStatus.Unsupported, "hex colours inside a threadcount aren't supported yet; use a colour code");
+                    Flag(note, WordStatus.Wrong, "hex colours aren't used in a threadcount (they'd make the blazon too long); use a colour code such as R, DB or LG"); // Hippo, 2026-12-15: not allowed
                 else
                     Flag(note, WordStatus.Wrong, "expected a colour code and a number of threads, e.g. B24");
                 return null;

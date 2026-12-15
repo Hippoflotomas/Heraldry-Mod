@@ -224,9 +224,12 @@ namespace ValheimHeraldryMod.UI
                 "",
                 H("Sharing on a server"),
                 "Other players get your pictures through the server, but only when they choose to. Someone who meets a picture they don't " +
-                "have is told so, and sees a placeholder until they type <b>heraldry_get</b> (or heraldry_get all). " +
-                "<b>heraldry_pending</b> lists what's missing, <b>heraldry_block</b> hides a picture for you, and admins can " +
-                "<b>heraldry_blacklist</b> one for everyone. <b>heraldry_info</b> shows the arms you're looking at.")),
+                "have is told so, and sees a placeholder until they fetch it.",
+                "The <b>Heraldry</b> page of the radial menu works on whatever you're looking at: <b>Get</b> fetches its pictures, " +
+                "<b>Get all</b> everything waiting, <b>Block</b> hides a picture for you (the placeholder shows instead), <b>Unblock</b> " +
+                "shows it again, and <b>Save arms</b> keeps the arms in your saved list.",
+                "The console (F5) does the same: <b>heraldry_get</b> (or heraldry_get all), <b>heraldry_pending</b>, <b>heraldry_block</b>, " +
+                "<b>heraldry_unblock</b>. Admins can <b>heraldry_blacklist</b> a picture for everyone. <b>heraldry_info</b> shows the arms you're looking at.")),
 
             new KeyValuePair<string, string>("Heraldry 8: Charges drawn by the mod", string.Join("\n",
                 "These shapes are drawn by the mod itself, sharp at any size, in any colour:",
