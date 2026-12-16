@@ -1,3 +1,14 @@
+## Version 1.8.0
+### New
+- **Ship sails**: the Raft, Karve, Longship and Drakkar sails can carry arms. **Shift+E** on the mast (E there is
+  the game's "Hold fast"; the same key setting as tagged pieces). Inside a ward you need ward access; outside one,
+  only the ship's builder can paint it, and a ship with no recorded builder can only be painted inside a ward.
+  Paint costs as banners. The sail keeps its vanilla look until painted; clear the blazon to go back.
+  - The Raft's hide keeps its ragged edges and holes, and the arms are laid out inside them.
+  - A painted Drakkar gets a whole sail (the vanilla one is torn away at the bottom). Unpainted Drakkars look as
+    before.
+- `heraldry_info`, `heraldry_export`, the radial menu's Heraldry page and the charge commands work on a ship's sail.
+
 ## Version 1.7.0
 ### New
 - **Heraldry in the radial menu**: a ninth entry on the radial menu's main ring, for controller and keyboard players

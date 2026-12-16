@@ -104,6 +104,8 @@ namespace ValheimHeraldryMod.Rendering
                     From(piece.GetText);
                     return result;
                 }
+                var sail = hover.GetComponentInParent<Ships.ShipSail>();
+                if (sail != null && sail.Valid) { what = "this ship's sail"; One(sail.GetText()); return result; }
                 var table = hover.GetComponentInParent<Station.HeraldTable>();
                 if (table != null) { what = "the herald's table"; One(table.GetDisplayText()); return result; }
                 var stand = hover.GetComponentInParent<ItemStand>();
@@ -378,7 +380,7 @@ namespace ValheimHeraldryMod.Rendering
                     return;
                 }
 
-                // A banner has a shape of its own; anything else (shields, players, the table) exports as a heater
+                // A banner has a shape of its own, a sail its rectangle; anything else (shields, players, the table) exports as a heater
                 UI.ArmsExport.Shape shape = null;
                 var banner = Player.m_localPlayer?.GetHoverObject()?.GetComponentInParent<Banners.HeraldicBanner>();
                 if (banner != null)
@@ -387,6 +389,8 @@ namespace ValheimHeraldryMod.Rendering
                         Aspect = banner.m_widthOverHeight, UV = banner.m_outlineUV, Triangles = banner.m_outlineTriangles,
                         HiddenTop = banner.m_hiddenTop, Arrangement = banner.Arrangement,
                     };
+                else if (Player.m_localPlayer?.GetHoverObject()?.GetComponentInParent<Ships.ShipSail>() is Ships.ShipSail sail)
+                    shape = new UI.ArmsExport.Shape { Aspect = sail.Aspect }; // a sail: its rectangle
                 else if (kind == UI.ArmsExport.ShapeKind.Rectangle)
                     shape = new UI.ArmsExport.Shape(); // a heater's proportions, square corners
 

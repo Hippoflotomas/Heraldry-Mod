@@ -27,6 +27,22 @@ namespace ValheimHeraldryMod.Rendering
             public FieldRenderer.Arrangement Arrangement = FieldRenderer.Arrangement.Spread;
             /// <summary>The field's centre as fractions from the top left; -1 = the middle.</summary>
             public float CentreU = -1f, CentreV = -1f;
+
+            /// <summary>
+            ///     Ship sails (2026-12-16): the arms fill only this part of the texture (texture UV, V up: the sail mesh's
+            ///     UV rectangle). The texture is the whole UV square at the requested size; the arms are drawn into the
+            ///     frame at its share of that size, and the space around it repeats the frame's edge. Null = the whole
+            ///     texture, as before. <see cref="UV"/> and <see cref="Triangles"/> are then in frame space (0..1).
+            /// </summary>
+            public Rect? Frame;
+            /// <summary>
+            ///     Optional cut-out over the whole texture (alpha, rows top to bottom, <see cref="CutWidth"/> x
+            ///     <see cref="CutHeight"/>): cloth only where it's at least half opaque, the layout keeps inside it,
+            ///     and everything else is see-through. For the Raft's hide sail, whose ragged edges and holes are in
+            ///     its texture.
+            /// </summary>
+            public byte[] Cut;
+            public int CutWidth, CutHeight;
         }
 
         private sealed class Entry
@@ -86,16 +102,69 @@ namespace ValheimHeraldryMod.Rendering
                     float hidden = shape?.HiddenTop ?? 0f;
                     var arrangement = shape?.Arrangement ?? FieldRenderer.Arrangement.Spread;
                     float cu = shape?.CentreU ?? -1f, cv = shape?.CentreV ?? -1f;
+                    var frame = shape?.Frame;
+                    byte[] cut = shape?.Cut;
+                    int cutW = shape?.CutWidth ?? 0, cutH = shape?.CutHeight ?? 0;
                     entry.Job = Task.Run(() =>
                     {
-                        var mask = OutlineMask.FromTriangles(uv, tris, width, height, hidden);
-                        return FieldRenderer.Render(blazon, width, height, mask, arrangement, cu, cv);
+                        if (frame == null && cut == null)
+                        {
+                            var mask = OutlineMask.FromTriangles(uv, tris, width, height, hidden);
+                            return FieldRenderer.Render(blazon, width, height, mask, arrangement, cu, cv);
+                        }
+                        return RenderFramed(blazon, width, height, frame ?? new Rect(0f, 0f, 1f, 1f), uv, tris, hidden, cut, cutW, cutH, arrangement, cu, cv);
                     });
                     Pending.Add(entry);
                 }
             }
             entry.Users++;
             return entry.Texture;
+        }
+
+        /// <summary>
+        ///     The arms drawn into <paramref name="frame"/> of a <paramref name="width"/> x <paramref name="height"/>
+        ///     texture (see <see cref="Shape.Frame"/>), cut by <paramref name="cut"/> when given. Worker thread.
+        /// </summary>
+        private static Rgba[] RenderFramed(Blazon blazon, int width, int height, Rect frame, float[] uv, int[] tris, float hidden,
+            byte[] cut, int cutW, int cutH, FieldRenderer.Arrangement arrangement, float cu, float cv)
+        {
+            int fx0 = Mathf.Clamp(Mathf.RoundToInt(frame.xMin * width), 0, width - 1);
+            int fx1 = Mathf.Clamp(Mathf.RoundToInt(frame.xMax * width), fx0 + 1, width);
+            int fy0 = Mathf.Clamp(Mathf.RoundToInt((1f - frame.yMax) * height), 0, height - 1); // rows from the top
+            int fy1 = Mathf.Clamp(Mathf.RoundToInt((1f - frame.yMin) * height), fy0 + 1, height);
+            int iw = fx1 - fx0, ih = fy1 - fy0;
+
+            var mask = OutlineMask.FromTriangles(uv, tris, iw, ih, hidden);
+            if (cut != null && cutW > 0 && cutH > 0)
+            {
+                if (mask == null) { mask = new bool[iw * ih]; for (int i = 0; i < mask.Length; i++) mask[i] = true; }
+                for (int y = 0; y < ih; y++)
+                {
+                    int cy = Math.Min(cutH - 1, (int)((fy0 + y + 0.5f) / height * cutH));
+                    for (int x = 0; x < iw; x++)
+                    {
+                        int cx = Math.Min(cutW - 1, (int)((fx0 + x + 0.5f) / width * cutW));
+                        if (cut[cy * cutW + cx] < 128) mask[y * iw + x] = false;
+                    }
+                }
+            }
+            var inner = FieldRenderer.Render(blazon, iw, ih, mask, arrangement, cu, cv);
+            if (mask != null)
+                for (int i = 0; i < inner.Length; i++)
+                    if (!mask[i]) inner[i] = new Rgba(inner[i].R, inner[i].G, inner[i].B, 0);
+
+            // Into the whole texture; outside the frame repeats its edge (nothing of the sail shows there anyway)
+            var px = new Rgba[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                int sy = Math.Min(ih - 1, Math.Max(0, y - fy0));
+                for (int x = 0; x < width; x++)
+                {
+                    int sx = Math.Min(iw - 1, Math.Max(0, x - fx0));
+                    px[y * width + x] = inner[sy * iw + sx];
+                }
+            }
+            return px;
         }
 
         public static void Release(string key)

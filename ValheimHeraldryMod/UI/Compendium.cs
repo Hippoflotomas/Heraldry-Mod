@@ -55,6 +55,7 @@ namespace ValheimHeraldryMod.UI
                 H("The editor"),
                 "The <b>Basic</b> tab builds a blazon from drop-downs and shows the words it makes. The <b>Advanced</b> tab lets you write it: " +
                 "red wavy underline = not understood, yellow dashed = understood but not proper blazon. Hover over a word to see why.",
+                "<b>Ship sails</b>: <b>Shift+E</b> on the mast (E there is \"Hold fast\"). In a ward you need access; outside one, only the ship's builder can paint it.",
                 "<b>Save as</b> keeps the arms under a name; <b>Load</b> shows your saved arms as pictures (star the ones you use most). " +
                 "<b>Export image</b> saves a PNG in Documents\\ValheimHeraldryMod\\Exports, and <b>Copy text</b> puts the blazon on the clipboard.")),
 

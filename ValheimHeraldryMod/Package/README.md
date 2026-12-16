@@ -12,6 +12,8 @@ players add themselves.
   back, on the ground, on item and armour stands, and on the inventory icon. Quality and enchantments are kept.
 - **Heraldic tabard**: crafted and painted at the herald's table. The front carries the full arms; the back
   repeats the field and ordinaries without the charges.
+- **Ship sails**: paint the sail of a Raft, Karve, Longship or Drakkar. **Shift+E** on the mast (E there is
+  "Hold fast"). Inside a ward you need ward access; outside one, only the ship's builder can paint it.
 - **Basic mode** for beginners: dropdowns for field, ordinary, charge and placement, with colours named
   plainly ("Red (gules)"). It writes the blazon for you, so you learn the language as you go.
 - **Advanced mode**: write the blazon yourself, with a live preview. Wrong words get a red wavy underline,
@@ -37,7 +39,7 @@ players add themselves.
 2. At the table, **E** opens crafting (paints and the tabard), and **Shift+E** paints a shield or tabard
    from your inventory.
 3. Build a **heraldic banner**, **large standard**, **curtain** or **drape** from the Heraldry tab and press
-   **E** on it.
+   **E** on it. For a ship's sail, press **Shift+E** on the mast.
 4. New to heraldry? Stay on the **Basic** tab. Each choice shows its blazon underneath, and you can carry it
    over to **Advanced** to keep editing. The **compendium** has a heraldry guide too: eight pages on writing a
    blazon, with examples.

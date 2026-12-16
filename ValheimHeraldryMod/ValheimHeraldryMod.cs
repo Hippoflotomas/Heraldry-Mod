@@ -13,7 +13,7 @@ namespace ValheimHeraldryMod
     {
         public const string PluginGUID = "com.hippotech.valheimheraldrymod";
         public const string PluginName = "Valheim Heraldry Mod";
-        public const string PluginVersion = "1.7.0";
+        public const string PluginVersion = "1.8.0";
 
         // https://valheim-modding.github.io/Jotunn/tutorials/localization.html
         /// <summary>The plugin, for coroutines.</summary>
@@ -42,10 +42,11 @@ namespace ValheimHeraldryMod
             Station.TableRegistry.Init();
             Tabards.TabardItem.Init();
             Paints.PaintItems.Init();
+            Ships.ShipSails.Init();
 
             // Patches applied one class at a time, so if a game update breaks one, only that feature is lost
             var harmony = new HarmonyLib.Harmony(PluginGUID);
-            foreach (var type in new[] { typeof(Station.TablePatches), typeof(Shields.ShieldPatches), typeof(Shields.ShieldTooltipPatch), typeof(Tabards.TabardEquip), typeof(Tabards.TabardVisuals), typeof(Rendering.ItemIcons), typeof(Banners.HeraldicPiecePatches), typeof(Rendering.LogoArt), typeof(UI.Compendium), typeof(Station.HuginTutorial), typeof(UI.HeraldryRadial) })
+            foreach (var type in new[] { typeof(Station.TablePatches), typeof(Shields.ShieldPatches), typeof(Shields.ShieldTooltipPatch), typeof(Tabards.TabardEquip), typeof(Tabards.TabardVisuals), typeof(Rendering.ItemIcons), typeof(Banners.HeraldicPiecePatches), typeof(Rendering.LogoArt), typeof(UI.Compendium), typeof(Station.HuginTutorial), typeof(UI.HeraldryRadial), typeof(Ships.ShipSails) })
             {
                 try
                 {
@@ -66,6 +67,7 @@ namespace ValheimHeraldryMod
             Tabards.TabardTextures.Pump();
             Rendering.ItemIcons.Pump();
             Banners.HeraldicPiece.CheckAlternativeKey();
+            Ships.ShipSails.CheckAlternativeKey();
             // Notice joining and leaving other people's servers (their charge packs)
             Rendering.ChargeSync.Update();
         }
